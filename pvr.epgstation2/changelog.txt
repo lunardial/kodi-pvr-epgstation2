@@ -1,3 +1,7 @@
+v0.2.6
+- Chasing playback: measure the recorded duration exactly from the MPEG-TS clock (PCR)
+  at the start and end of the file, so the total time no longer jitters
+
 v0.2.5
 - Recordings in progress: "Resume" now starts at the latest point (chasing playback);
   "Play from beginning" is still available

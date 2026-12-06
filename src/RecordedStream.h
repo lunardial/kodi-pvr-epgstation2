@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include <kodi/Filesystem.h>
@@ -33,10 +34,14 @@ public:
   int Read(unsigned char* buffer, unsigned int size);
   int64_t Seek(int64_t position, int whence);
   int64_t Length();
+  // Seconds recorded so far, measured from the PCR at the start and at the end of
+  // the file. std::nullopt until it could be measured.
+  std::optional<double> RecordedSeconds();
 
 private:
   bool Reopen(int64_t position);
   int64_t QueryLength();
+  void ReadFirstPcr();
 
   std::mutex m_mutex;
   std::string m_url;
@@ -44,6 +49,9 @@ private:
   int64_t m_position = 0;
   int64_t m_length = 0;
   std::chrono::steady_clock::time_point m_lengthCheckedAt;
+  int m_pcrPid = -1;
+  std::optional<uint64_t> m_firstPcr;
+  std::optional<double> m_recordedSeconds;
 };
 
 } // namespace epgstation2

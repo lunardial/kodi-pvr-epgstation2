@@ -7,9 +7,12 @@
 
 #include "RecordedStream.h"
 
+#include "TsPcr.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <thread>
+#include <vector>
 
 #include <kodi/General.h>
 
@@ -28,6 +31,24 @@ constexpr auto kGrowthWait = std::chrono::seconds(10);
 constexpr auto kGrowthPoll = std::chrono::milliseconds(500);
 // How often Length() asks the server for the current size.
 constexpr auto kLengthRefresh = std::chrono::seconds(5);
+// How much to read at the start / end of the file to find a PCR.
+constexpr size_t kHeadBytes = 1024 * 1024;
+constexpr int64_t kTailBytes = 512 * 1024;
+
+std::vector<uint8_t> ReadUpTo(kodi::vfs::CFile& file, size_t size)
+{
+  std::vector<uint8_t> data(size);
+  size_t total = 0;
+  while (total < size)
+  {
+    const ssize_t read = file.Read(data.data() + total, size - total);
+    if (read <= 0)
+      break;
+    total += static_cast<size_t>(read);
+  }
+  data.resize(total);
+  return data;
+}
 } // namespace
 
 bool RecordedStream::Open(const std::string& url)
@@ -36,8 +57,13 @@ bool RecordedStream::Open(const std::string& url)
   m_url = url;
   m_position = 0;
   m_length = 0;
+  m_pcrPid = -1;
+  m_firstPcr.reset();
+  m_recordedSeconds.reset();
   if (!Reopen(0))
     return false;
+  ReadFirstPcr();
+  QueryLength();
   kodi::Log(ADDON_LOG_INFO, "Opened recording stream %s (%lld bytes so far)", url.c_str(),
             static_cast<long long>(m_length));
   return true;
@@ -78,13 +104,54 @@ bool RecordedStream::Reopen(int64_t position)
   return true;
 }
 
+void RecordedStream::ReadFirstPcr()
+{
+  kodi::vfs::CFile file;
+  if (!file.OpenFile(m_url, ADDON_READ_NO_CACHE))
+    return;
+  const auto head = ReadUpTo(file, kHeadBytes);
+  if (const auto pcr = ts::FindPcr(head.data(), head.size(), -1, false))
+  {
+    m_pcrPid = pcr->pid;
+    m_firstPcr = pcr->value;
+  }
+  else
+  {
+    kodi::Log(ADDON_LOG_WARNING, "No PCR found at the start of %s", m_url.c_str());
+  }
+}
+
 int64_t RecordedStream::QueryLength()
 {
-  kodi::vfs::FileStatus status;
-  if (kodi::vfs::StatFile(m_url, status))
-    m_length = std::max<int64_t>(m_length, static_cast<int64_t>(status.GetSize()));
   m_lengthCheckedAt = std::chrono::steady_clock::now();
+
+  // A fresh request tells the current size; its tail tells the current PCR.
+  kodi::vfs::CFile file;
+  if (!file.OpenFile(m_url, ADDON_READ_NO_CACHE))
+    return m_length;
+  const int64_t length = file.GetLength();
+  m_length = std::max(m_length, length);
+
+  if (m_firstPcr && length > kTailBytes && file.Seek(length - kTailBytes, SEEK_SET) >= 0)
+  {
+    const auto tail = ReadUpTo(file, static_cast<size_t>(kTailBytes));
+    if (const auto pcr = ts::FindPcr(tail.data(), tail.size(), m_pcrPid, true))
+    {
+      const double seconds = ts::Seconds(*m_firstPcr, pcr->value);
+      // Never go backwards (the tail may be read slightly differently each time).
+      if (!m_recordedSeconds || seconds > *m_recordedSeconds)
+        m_recordedSeconds = seconds;
+    }
+  }
   return m_length;
+}
+
+std::optional<double> RecordedStream::RecordedSeconds()
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (std::chrono::steady_clock::now() - m_lengthCheckedAt >= kLengthRefresh)
+    QueryLength();
+  return m_recordedSeconds;
 }
 
 int RecordedStream::Read(unsigned char* buffer, unsigned int size)

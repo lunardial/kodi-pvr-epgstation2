@@ -10,10 +10,12 @@
 
 #include "../src/EpgStationClient.h"
 #include "../src/Genre.h"
+#include "../src/TsPcr.h"
 
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <vector>
 
 using namespace epgstation2;
@@ -187,6 +189,52 @@ void TestParseStorages()
   EXPECT(usage->total == 60 && usage->used == 45);
 }
 
+std::vector<uint8_t> MakePacket(int pid, std::optional<uint64_t> pcr)
+{
+  std::vector<uint8_t> p(ts::kPacketSize, 0xFF);
+  p[0] = ts::kSyncByte;
+  p[1] = static_cast<uint8_t>((pid >> 8) & 0x1F);
+  p[2] = static_cast<uint8_t>(pid & 0xFF);
+  if (!pcr)
+  {
+    p[3] = 0x10; // payload only
+    return p;
+  }
+  p[3] = 0x30; // adaptation field + payload
+  p[4] = 7;
+  p[5] = 0x10; // PCR flag
+  const uint64_t base = *pcr / 300;
+  const uint64_t ext = *pcr % 300;
+  p[6] = static_cast<uint8_t>(base >> 25);
+  p[7] = static_cast<uint8_t>(base >> 17);
+  p[8] = static_cast<uint8_t>(base >> 9);
+  p[9] = static_cast<uint8_t>(base >> 1);
+  p[10] = static_cast<uint8_t>(((base & 1) << 7) | 0x7E | ((ext >> 8) & 1));
+  p[11] = static_cast<uint8_t>(ext & 0xFF);
+  return p;
+}
+
+void TestPcr()
+{
+  std::vector<uint8_t> data = {0x00, 0x12}; // garbage before the first sync byte
+  const auto append = [&](const std::vector<uint8_t>& p) { data.insert(data.end(), p.begin(), p.end()); };
+  append(MakePacket(0x100, std::nullopt));
+  append(MakePacket(0x1FF, uint64_t{27000000} * 10)); // PCR 10 s
+  append(MakePacket(0x100, std::nullopt));
+  append(MakePacket(0x1FF, uint64_t{27000000} * 70 + 123)); // PCR 70 s
+  append(MakePacket(0x200, uint64_t{27000000} * 999)); // other PID
+  append(MakePacket(0x100, std::nullopt));
+
+  const auto first = ts::FindPcr(data.data(), data.size(), -1, false);
+  EXPECT(first.has_value() && first->pid == 0x1FF && first->value == uint64_t{27000000} * 10);
+  const auto last = ts::FindPcr(data.data(), data.size(), 0x1FF, true);
+  EXPECT(last.has_value() && last->value == uint64_t{27000000} * 70 + 123);
+  const double seconds = ts::Seconds(first->value, last->value);
+  EXPECT(seconds > 59.99 && seconds < 60.01);
+  // Wrap-around: 5 s before the wrap to 5 s after it.
+  EXPECT(ts::Seconds(ts::kPcrWrap - uint64_t{27000000} * 5, uint64_t{27000000} * 5) > 9.99);
+}
+
 void TestGenre()
 {
   const auto news = GenreFromContentNibble(0x00, 0x01);
@@ -207,6 +255,7 @@ int main()
   TestParseRecordings();
   TestRecordingsPaging();
   TestParseStorages();
+  TestPcr();
   TestGenre();
 
   if (g_failures == 0)

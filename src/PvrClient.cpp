@@ -711,9 +711,13 @@ PVR_ERROR CPvrClient::GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRS
   if (start <= 0)
     return PVR_ERROR_NOT_IMPLEMENTED;
 
-  const int64_t recordedId = m_recordedStreamId;
-  RecordSize(recordedId, m_recordedStream.Length());
-  const int64_t recorded = EstimateRecordedSeconds(recordedId, start, end);
+  // Exact: PCR difference between the start and the current end of the file.
+  // Fallback until it is measured: estimate from the file growth.
+  int64_t recorded = 0;
+  if (const auto seconds = m_recordedStream.RecordedSeconds())
+    recorded = static_cast<int64_t>(*seconds);
+  else
+    recorded = EstimateRecordedSeconds(m_recordedStreamId, start, end);
 
   times.SetStartTime(0); // must be 0 for recordings
   times.SetPTSStart(0);
