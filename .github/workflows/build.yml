@@ -97,10 +97,14 @@ jobs:
           if (-not $zip) { throw "add-on zip not found" }
           Expand-Archive -Path $zip.FullName -DestinationPath artifact
           Get-ChildItem -Recurse artifact | Select-Object -ExpandProperty FullName
+          # Include the add-on version in the artifact name so downloads never collide
+          # (Kodi also caches zip listings by file name).
+          $version = ([xml](Get-Content "artifact/$env:app_id/addon.xml")).addon.version
+          "artifact_name=$env:app_id-$version-windows-x64" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload add-on
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.app_id }}-windows-x64
+          name: ${{ env.artifact_name }}
           path: artifact/
           if-no-files-found: error
