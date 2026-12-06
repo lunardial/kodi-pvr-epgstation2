@@ -15,3 +15,9 @@ set(CPU $ENV{KODI_ANDROID_ABI})
 set(OS android)
 
 include($ENV{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake)
+
+# The NDK toolchain only searches the NDK sysroot for packages and headers. Kodi's
+# add-on build system installs KodiConfig.cmake and the dev-kit headers on the host
+# (CMAKE_PREFIX_PATH), so look there as well.
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)
