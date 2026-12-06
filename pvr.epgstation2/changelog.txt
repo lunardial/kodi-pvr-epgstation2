@@ -1,3 +1,7 @@
+v0.4.2
+- Live TV via Mirakurun: IsRealTimeStream no longer waits for a running read
+- Debug log: timing of live stream reads (to investigate slow channel starts)
+
 v0.4.1
 - Live TV via Mirakurun: the add-on now reads the stream itself and buffers about one
   second before playback starts, which removes the stall a few seconds after switching

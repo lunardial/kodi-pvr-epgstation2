@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -29,7 +31,7 @@ class ATTR_DLL_LOCAL LiveStream
 public:
   bool Open(const std::string& url, double prebufferSeconds);
   void Close();
-  bool IsOpen();
+  bool IsOpen() const { return m_open; }
   int Read(unsigned char* buffer, unsigned int size);
 
 private:
@@ -37,6 +39,11 @@ private:
   std::unique_ptr<kodi::vfs::CFile> m_file;
   std::vector<uint8_t> m_prebuffer;
   size_t m_prebufferPos = 0;
+  std::atomic<bool> m_open{false};
+  // Diagnostics: how fast Kodi pulls the stream after it was opened.
+  std::chrono::steady_clock::time_point m_openedAt;
+  int64_t m_bytesRead = 0;
+  int64_t m_nextReport = 0;
 };
 
 } // namespace epgstation2

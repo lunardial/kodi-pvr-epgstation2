@@ -84,11 +84,16 @@ bool LiveStream::Open(const std::string& url, double prebufferSeconds)
   m_file = std::move(file);
   m_prebuffer = std::move(buffer);
   m_prebufferPos = 0;
+  m_openedAt = std::chrono::steady_clock::now();
+  m_bytesRead = 0;
+  m_nextReport = 0;
+  m_open = true;
   return true;
 }
 
 void LiveStream::Close()
 {
+  m_open = false;
   std::lock_guard<std::mutex> lock(m_mutex);
   if (m_file)
     m_file->Close();
@@ -98,18 +103,14 @@ void LiveStream::Close()
   m_prebufferPos = 0;
 }
 
-bool LiveStream::IsOpen()
-{
-  std::lock_guard<std::mutex> lock(m_mutex);
-  return m_file != nullptr;
-}
-
 int LiveStream::Read(unsigned char* buffer, unsigned int size)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_file)
     return -1;
 
+  int result;
+  const auto started = std::chrono::steady_clock::now();
   if (m_prebufferPos < m_prebuffer.size())
   {
     const size_t n = std::min<size_t>(size, m_prebuffer.size() - m_prebufferPos);
@@ -121,11 +122,31 @@ int LiveStream::Read(unsigned char* buffer, unsigned int size)
       m_prebuffer.shrink_to_fit();
       m_prebufferPos = 0;
     }
-    return static_cast<int>(n);
+    result = static_cast<int>(n);
+  }
+  else
+  {
+    const ssize_t read = m_file->Read(buffer, size);
+    result = read < 0 ? -1 : static_cast<int>(read);
   }
 
-  const ssize_t read = m_file->Read(buffer, size);
-  return read < 0 ? -1 : static_cast<int>(read);
+  // Diagnostics for slow channel starts: blocking reads and the overall read pace.
+  const auto now = std::chrono::steady_clock::now();
+  const double blocked = std::chrono::duration<double>(now - started).count();
+  if (blocked > 0.2)
+    kodi::Log(ADDON_LOG_DEBUG, "Live stream read of %u bytes blocked %.2f s", size, blocked);
+  if (result > 0)
+  {
+    m_bytesRead += result;
+    if (m_bytesRead >= m_nextReport && m_nextReport <= 16 * 1024 * 1024)
+    {
+      kodi::Log(ADDON_LOG_DEBUG, "Live stream: %lld KB read %.2f s after open (read size %u)",
+                static_cast<long long>(m_bytesRead / 1024),
+                std::chrono::duration<double>(now - m_openedAt).count(), size);
+      m_nextReport += 1024 * 1024;
+    }
+  }
+  return result;
 }
 
 } // namespace epgstation2
