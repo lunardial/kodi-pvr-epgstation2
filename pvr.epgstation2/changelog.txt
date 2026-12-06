@@ -1,3 +1,7 @@
+v0.4.3
+- Live TV via Mirakurun: pre-buffer length and real-time handling are now settings
+  (to find the fastest combination for channel switching)
+
 v0.4.2
 - Live TV via Mirakurun: IsRealTimeStream no longer waits for a running read
 - Debug log: timing of live stream reads (to investigate slow channel starts)

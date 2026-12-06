@@ -87,7 +87,7 @@ public:
   int ReadLiveStream(unsigned char* buffer, unsigned int size) override;
   int64_t SeekLiveStream(int64_t position, int whence) override { return -1; }
   int64_t LengthLiveStream() override { return -1; }
-  bool IsRealTimeStream() override { return m_liveStream.IsOpen(); }
+  bool IsRealTimeStream() override { return m_liveStream.IsOpen() && m_settings.mirakurunRealtime; }
   bool OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId) override;
   void CloseRecordedStream(int64_t streamId) override;
   int ReadRecordedStream(int64_t streamId, unsigned char* buffer, unsigned int size) override;

@@ -51,6 +51,21 @@
           </constraints>
           <control type="edit" format="string" />
         </setting>
+        <setting id="mirakurun_prebuffer_ms" type="integer" label="30015" help="30016">
+          <level>0</level>
+          <default>1000</default>
+          <constraints>
+            <minimum>0</minimum>
+            <step>250</step>
+            <maximum>5000</maximum>
+          </constraints>
+          <control type="spinner" format="integer" />
+        </setting>
+        <setting id="mirakurun_realtime" type="boolean" label="30017" help="30018">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
       </group>
     </category>
   </section>

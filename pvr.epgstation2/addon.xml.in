@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <addon
   id="pvr.epgstation2"
-  version="0.4.2"
+  version="0.4.3"
   name="EPGStation v2 PVR Client"
   provider-name="lunardial">
   <requires>@ADDON_DEPENDS@</requires>
