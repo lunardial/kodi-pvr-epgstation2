@@ -19,5 +19,7 @@ include($ENV{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake)
 # The NDK toolchain only searches the NDK sysroot for packages and headers. Kodi's
 # add-on build system installs KodiConfig.cmake and the dev-kit headers on the host
 # (CMAKE_PREFIX_PATH), so look there as well.
+# Adding "/" as a find root keeps the host paths in CMAKE_PREFIX_PATH usable.
+list(APPEND CMAKE_FIND_ROOT_PATH /)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)
