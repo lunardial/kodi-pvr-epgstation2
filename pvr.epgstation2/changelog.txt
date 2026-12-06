@@ -1,3 +1,7 @@
+v0.3.1
+- Fix PVR manager hanging at start-up on Windows ("resource deadlock would occur"):
+  Kodi re-enters the add-on while timers are transferred
+
 v0.3.0
 - Timers: list EPGStation reservations and rules
 - Record a program from the guide (one-time reservation)

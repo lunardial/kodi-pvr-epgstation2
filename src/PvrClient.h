@@ -114,7 +114,9 @@ private:
   epgstation2::Settings m_settings;
   epgstation2::EpgStationClient m_api;
 
-  std::mutex m_mutex;
+  // Recursive: Kodi calls back into the add-on on the same thread while results are
+  // transferred (e.g. during PVRTimersResultSet::Add), so the lock may be re-entered.
+  std::recursive_mutex m_mutex;
   bool m_connected = false;
   std::string m_backendVersion;
   std::vector<epgstation2::Channel> m_channels;

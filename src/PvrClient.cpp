@@ -126,7 +126,7 @@ void CPvrClient::Connect()
   }
 
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_backendVersion = *version;
   }
   kodi::Log(ADDON_LOG_INFO, "Connected to EPGStation %s", version->c_str());
@@ -148,7 +148,7 @@ void CPvrClient::Connect()
   }
 
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     m_connected = true;
   }
   m_positions.Load();
@@ -208,7 +208,7 @@ bool CPvrClient::LoadChannels()
     return false;
   }
 
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   m_channels = std::move(*channels);
   m_uidToChannelId.clear();
   for (const auto& ch : m_channels)
@@ -303,7 +303,7 @@ PVR_ERROR CPvrClient::GetBackendName(std::string& name)
 
 PVR_ERROR CPvrClient::GetBackendVersion(std::string& version)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   version = m_backendVersion;
   return PVR_ERROR_NO_ERROR;
 }
@@ -332,14 +332,14 @@ PVR_ERROR CPvrClient::GetDriveSpace(uint64_t& total, uint64_t& used)
 
 PVR_ERROR CPvrClient::GetChannelsAmount(int& amount)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   amount = static_cast<int>(m_channels.size());
   return PVR_ERROR_NO_ERROR;
 }
 
 PVR_ERROR CPvrClient::GetChannels(bool radio, kodi::addon::PVRChannelsResultSet& results)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   if (!m_connected)
     return PVR_ERROR_SERVER_ERROR;
 
@@ -363,7 +363,7 @@ PVR_ERROR CPvrClient::GetChannels(bool radio, kodi::addon::PVRChannelsResultSet&
 
 PVR_ERROR CPvrClient::GetChannelGroupsAmount(int& amount)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   std::set<std::string> types;
   for (const auto& ch : m_channels)
     types.insert(ch.channelType);
@@ -373,7 +373,7 @@ PVR_ERROR CPvrClient::GetChannelGroupsAmount(int& amount)
 
 PVR_ERROR CPvrClient::GetChannelGroups(bool radio, kodi::addon::PVRChannelGroupsResultSet& results)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   if (!m_connected)
     return PVR_ERROR_SERVER_ERROR;
 
@@ -398,7 +398,7 @@ PVR_ERROR CPvrClient::GetChannelGroups(bool radio, kodi::addon::PVRChannelGroups
 PVR_ERROR CPvrClient::GetChannelGroupMembers(const kodi::addon::PVRChannelGroup& group,
                                              kodi::addon::PVRChannelGroupMembersResultSet& results)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   if (!m_connected)
     return PVR_ERROR_SERVER_ERROR;
 
@@ -423,7 +423,7 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
 {
   int64_t channelId = 0;
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const auto it = m_uidToChannelId.find(channel.GetUniqueId());
     if (it == m_uidToChannelId.end())
       return PVR_ERROR_INVALID_PARAMETERS;
@@ -444,7 +444,7 @@ PVR_ERROR CPvrClient::GetEPGForChannel(int channelUid,
 {
   int64_t channelId = 0;
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const auto it = m_uidToChannelId.find(static_cast<unsigned int>(channelUid));
     if (it == m_uidToChannelId.end())
       return PVR_ERROR_INVALID_PARAMETERS;
@@ -502,7 +502,7 @@ PVR_ERROR CPvrClient::GetRecordingsAmount(bool deleted, int& amount)
     amount = 0;
     return PVR_ERROR_NO_ERROR;
   }
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   amount = static_cast<int>(m_recordings.size());
   return PVR_ERROR_NO_ERROR;
 }
@@ -516,7 +516,7 @@ PVR_ERROR CPvrClient::GetRecordings(bool deleted, kodi::addon::PVRRecordingsResu
   if (!recordings)
     return PVR_ERROR_SERVER_ERROR;
 
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   m_recordings = std::move(*recordings);
 
   for (const auto& r : m_recordings)
@@ -565,7 +565,7 @@ PVR_ERROR CPvrClient::DeleteRecording(const kodi::addon::PVRRecording& recording
 {
   int64_t recordedId = 0;
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const auto* r = FindRecording(recording.GetRecordingId());
     if (!r)
       return PVR_ERROR_INVALID_PARAMETERS;
@@ -582,7 +582,7 @@ PVR_ERROR CPvrClient::DeleteRecording(const kodi::addon::PVRRecording& recording
 
 PVR_ERROR CPvrClient::GetRecordingSize(const kodi::addon::PVRRecording& recording, int64_t& size)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   const auto* r = FindRecording(recording.GetRecordingId());
   if (!r)
     return PVR_ERROR_INVALID_PARAMETERS;
@@ -595,7 +595,7 @@ PVR_ERROR CPvrClient::GetRecordingStreamProperties(
     const kodi::addon::PVRRecording& recording,
     std::vector<kodi::addon::PVRStreamProperty>& properties)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   const auto* r = FindRecording(recording.GetRecordingId());
   if (!r)
     return PVR_ERROR_INVALID_PARAMETERS;
@@ -681,7 +681,7 @@ PVR_ERROR CPvrClient::GetRecordingLastPlayedPosition(const kodi::addon::PVRRecor
                                                      int& position)
 {
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const auto* r = FindRecording(recording.GetRecordingId());
     if (r && r->isRecording)
     {
@@ -699,7 +699,7 @@ bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, 
 {
   std::string url;
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     const auto* r = FindRecording(recording.GetRecordingId());
     if (!r)
       return false;
@@ -799,7 +799,7 @@ int64_t CPvrClient::ChannelIdFromUid(int uid)
 {
   if (uid == PVR_TIMER_ANY_CHANNEL || uid <= 0)
     return 0;
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   const auto it = m_uidToChannelId.find(static_cast<unsigned int>(uid));
   return it == m_uidToChannelId.end() ? 0 : it->second;
 }
@@ -848,7 +848,7 @@ PVR_ERROR CPvrClient::GetTimerTypes(std::vector<kodi::addon::PVRTimerType>& type
 
 PVR_ERROR CPvrClient::GetTimersAmount(int& amount)
 {
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   amount = static_cast<int>(m_reserves.size() + m_rules.size());
   return PVR_ERROR_NO_ERROR;
 }
@@ -860,7 +860,7 @@ PVR_ERROR CPvrClient::GetTimers(kodi::addon::PVRTimersResultSet& results)
   if (!reserves || !rules)
     return PVR_ERROR_SERVER_ERROR;
 
-  std::lock_guard<std::mutex> lock(m_mutex);
+  std::lock_guard<std::recursive_mutex> lock(m_mutex);
   m_reserves = std::move(*reserves);
   m_rules = std::move(*rules);
   const time_t now = std::time(nullptr);
@@ -1004,7 +1004,7 @@ PVR_ERROR CPvrClient::UpdateTimer(const kodi::addon::PVRTimer& timer)
       const int64_t ruleId = static_cast<int64_t>(timer.GetClientIndex() - kRuleIndexBase);
       std::optional<Rule> current;
       {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         for (const auto& rule : m_rules)
           if (rule.id == ruleId)
             current = rule;
@@ -1030,7 +1030,7 @@ PVR_ERROR CPvrClient::UpdateTimer(const kodi::addon::PVRTimer& timer)
       const int64_t reserveId = static_cast<int64_t>(timer.GetClientIndex());
       bool isSkip = false;
       {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         for (const auto& r : m_reserves)
           if (r.id == reserveId)
             isSkip = r.isSkip;
