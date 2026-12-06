@@ -291,6 +291,23 @@ void TestCleanSeriesTitle()
   EXPECT(CleanSeriesTitle("シネマ「碁盤斬り」<レターボックスサイズ>[字]") == "シネマ「碁盤斬り」");
   EXPECT(CleanSeriesTitle("ニュース") == "ニュース");
   EXPECT(CleanSeriesTitle("[字]") == "[字]"); // never returns an empty keyword
+  EXPECT(CleanSeriesTitle("ドラマ（３）") == "ドラマ");
+  EXPECT(CleanSeriesTitle("番組 ＃１２") == "番組");
+  // Regression: titles that crashed Kodi (a byte-level character class cut a
+  // UTF-8 character in half and the JSON body could not be built).
+  const char* titles[] = {
+      "みんなのKEIBA チャンピオンズカップダート頂上決戦▼新王者誕生か?レッド吉田",
+      "関東大学ラグビー対抗戦「早稲田」対「明治」[多][字]",
+      "ダーウィンが来た!「墓地に巨大迷宮!?ウィーンのハムスター」[解][字][再]",
+      "日曜もペコリーノ▼（秘）グルメ"};
+  for (const char* t : titles)
+  {
+    const auto cleaned = CleanSeriesTitle(t);
+    EXPECT(IsValidUtf8(cleaned));
+    EXPECT(EpgStationClient::BuildRuleBody(cleaned, 0, false, true).size() > 0);
+  }
+  EXPECT(CleanSeriesTitle("みんなのKEIBA チャンピオンズカップダート頂上決戦▼新王者誕生か?レッド吉田") ==
+         "みんなのKEIBA チャンピオンズカップダート頂上決戦▼新王者誕生か?レッド吉田");
 }
 
 void TestGenre()

@@ -1,3 +1,8 @@
+v0.3.2
+- Fix Kodi crash when creating a rule from some titles: the title cleanup cut a UTF-8
+  character in half and building the request threw an exception
+- Unexpected errors in EPG / recordings / timers are now reported instead of crashing Kodi
+
 v0.3.1
 - Fix PVR manager hanging at start-up on Windows ("resource deadlock would occur"):
   Kodi re-enters the add-on while timers are transferred

@@ -15,6 +15,15 @@
 
 using json = nlohmann::json;
 
+namespace
+{
+// Serializes without throwing on invalid UTF-8 (replaced with U+FFFD).
+std::string Dump(const json& j)
+{
+  return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+} // namespace
+
 namespace epgstation2
 {
 
@@ -282,7 +291,7 @@ std::optional<int64_t> IdFromResponse(const std::optional<std::string>& body, co
 std::optional<int64_t> EpgStationClient::AddReserve(int64_t programId) const
 {
   const json body = {{"programId", programId}, {"allowEndLack", false}};
-  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", body.dump()), "reserveId");
+  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", Dump(body)), "reserveId");
 }
 
 std::optional<int64_t> EpgStationClient::AddTimeReserve(const std::string& name,
@@ -296,7 +305,7 @@ std::optional<int64_t> EpgStationClient::AddTimeReserve(const std::string& name,
                        {"channelId", channelId},
                        {"startAt", static_cast<int64_t>(start) * 1000},
                        {"endAt", static_cast<int64_t>(end) * 1000}}}};
-  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", body.dump()), "reserveId");
+  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", Dump(body)), "reserveId");
 }
 
 bool EpgStationClient::DeleteReserve(int64_t reserveId) const
@@ -331,7 +340,7 @@ std::string EpgStationClient::BuildRuleBody(const std::string& keyword,
                      {"searchOption", search},
                      {"reserveOption",
                       {{"enable", enable}, {"allowEndLack", false}, {"avoidDuplicate", false}}}};
-  return body.dump();
+  return Dump(body);
 }
 
 std::optional<int64_t> EpgStationClient::AddRule(const std::string& keyword,
@@ -379,7 +388,7 @@ std::optional<std::string> EpgStationClient::PatchRuleSearch(const std::string& 
     search.erase("channelIds");
     search.update({{"GR", true}, {"BS", true}, {"CS", true}, {"SKY", true}});
   }
-  return rule->dump();
+  return Dump(*rule);
 }
 
 bool EpgStationClient::UpdateRuleSearch(int64_t ruleId,
