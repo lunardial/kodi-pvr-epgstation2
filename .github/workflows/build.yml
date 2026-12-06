@@ -49,6 +49,77 @@ jobs:
       - name: Build
         run: cmake --build build --target package-${app_id} -j"$(getconf _NPROCESSORS_ONLN)"
 
+  android:
+    name: Android ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            arch: aarch64
+          - abi: armeabi-v7a
+            arch: armv7
+    steps:
+      - name: Checkout Kodi
+        uses: actions/checkout@v5
+        with:
+          repository: xbmc/xbmc
+          ref: ${{ env.kodi_branch }}
+          path: xbmc
+          sparse-checkout: |
+            cmake
+            xbmc/addons/kodi-dev-kit
+            xbmc/interfaces/json-rpc/schema
+
+      - name: Checkout add-on
+        uses: actions/checkout@v5
+        with:
+          path: ${{ env.app_id }}
+
+      - name: Configure
+        env:
+          KODI_ANDROID_ABI: ${{ matrix.abi }}
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p definition/${app_id}
+          echo "${app_id} ${{ github.workspace }}/${app_id}" > definition/${app_id}/${app_id}.txt
+          cmake -B build \
+            -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/${app_id}/.github/android/toolchain.cmake \
+            -DADDONS_TO_BUILD=${app_id} \
+            -DADDON_SRC_PREFIX=${{ github.workspace }} \
+            -DADDONS_DEFINITION_DIR=${{ github.workspace }}/definition \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/install \
+            -DPACKAGE_ZIP=1 \
+            xbmc/cmake/addons
+
+      - name: Build
+        env:
+          KODI_ANDROID_ABI: ${{ matrix.abi }}
+        run: cmake --build build --target package-${app_id} -j"$(getconf _NPROCESSORS_ONLN)"
+
+      # Same as for Windows: upload the extracted add-on folder so that the downloaded
+      # zip can be installed in Kodi as-is.
+      - name: Prepare artifact
+        run: |
+          zip=$(find build/build/zips -name '*.zip' | head -n 1)
+          test -n "$zip" || { echo "add-on zip not found"; exit 1; }
+          unzip -q "$zip" -d artifact
+          find artifact -type f
+          file artifact/${app_id}/*.so
+          grep -q "android-${{ matrix.arch }}" artifact/${app_id}/addon.xml
+          version=$(python3 -c "import sys, xml.etree.ElementTree as e; print(e.parse(sys.argv[1]).getroot().get('version'))" artifact/${app_id}/addon.xml)
+          echo "artifact_name=${app_id}-${version}-android-${{ matrix.arch }}" >> "$GITHUB_ENV"
+
+      - name: Upload add-on
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.artifact_name }}
+          path: artifact/
+          if-no-files-found: error
+
   windows:
     name: Windows x64
     runs-on: windows-latest
