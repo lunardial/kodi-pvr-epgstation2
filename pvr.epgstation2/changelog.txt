@@ -1,3 +1,7 @@
+v0.2.2
+- Chasing playback for recordings in progress: seek within everything recorded so far
+  and keep playing as the recording grows
+
 v0.2.1
 - Show in-progress recordings (EPGStation keeps them in /api/recording)
 - Detect new / finished / deleted recordings within a minute

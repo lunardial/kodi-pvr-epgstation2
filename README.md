@@ -13,6 +13,7 @@ It is not part of the EPGStation project itself, so please report any issues in 
 - [x] EPG with genres
 - [x] Live TV (M2TS stream from EPGStation)
 - [x] Recordings (list, playback, delete) and disk usage
+- [x] Chasing playback of recordings in progress
 - [ ] Timers (one-shot reservations and rule-based reservations)
 
 ## Settings

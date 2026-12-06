@@ -8,6 +8,7 @@
 #pragma once
 
 #include "EpgStationClient.h"
+#include "RecordedStream.h"
 #include "Settings.h"
 
 #include <atomic>
@@ -64,6 +65,14 @@ public:
       const kodi::addon::PVRRecording& recording,
       std::vector<kodi::addon::PVRStreamProperty>& properties) override;
 
+  // Chasing playback of recordings that are still being written
+  bool OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId) override;
+  void CloseRecordedStream(int64_t streamId) override;
+  int ReadRecordedStream(int64_t streamId, unsigned char* buffer, unsigned int size) override;
+  int64_t SeekRecordedStream(int64_t streamId, int64_t position, int whence) override;
+  int64_t LengthRecordedStream(int64_t streamId) override;
+  PVR_ERROR IsRecordedStreamRealTime(int64_t streamId, bool& isRealTime) override;
+
 private:
   static std::optional<std::string> HttpRequest(const std::string& method, const std::string& url);
   const epgstation2::Recording* FindRecording(const std::string& recordingId) const;
@@ -86,6 +95,7 @@ private:
   std::vector<epgstation2::Channel> m_channels;
   std::map<unsigned int, int64_t> m_uidToChannelId;
   std::vector<epgstation2::Recording> m_recordings;
+  epgstation2::RecordedStream m_recordedStream;
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;

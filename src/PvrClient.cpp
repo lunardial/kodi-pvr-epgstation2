@@ -230,6 +230,8 @@ PVR_ERROR CPvrClient::GetCapabilities(kodi::addon::PVRCapabilities& capabilities
   capabilities.SetSupportsRecordings(true);
   capabilities.SetSupportsRecordingsDelete(true);
   capabilities.SetSupportsRecordingSize(true);
+  // Recordings in progress are read through the add-on (see OpenRecordedStream).
+  capabilities.SetHandlesInputStream(true);
   capabilities.SetSupportsTimers(false);
   return PVR_ERROR_NO_ERROR;
 }
@@ -540,10 +542,58 @@ PVR_ERROR CPvrClient::GetRecordingStreamProperties(
     return PVR_ERROR_FAILED;
   }
 
+  // A recording that is still being written grows while it is played, which a plain
+  // HTTP playback cannot follow. Leave those to OpenRecordedStream().
+  if (r->isRecording)
+    return PVR_ERROR_NOT_IMPLEMENTED;
+
   properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL, m_api.VideoFileUrl(file->id));
   if (file->type == "ts")
     properties.emplace_back(PVR_STREAM_PROPERTY_MIMETYPE, "video/mp2t");
-  // A recording that is still being written grows while it is played.
-  properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, r->isRecording ? "true" : "false");
+  properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, "false");
+  return PVR_ERROR_NO_ERROR;
+}
+
+bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId)
+{
+  std::string url;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto* r = FindRecording(recording.GetRecordingId());
+    if (!r)
+      return false;
+    const auto* file = EpgStationClient::SelectVideoFile(*r, m_settings.preferEncoded);
+    if (!file)
+      return false;
+    url = m_api.VideoFileUrl(file->id);
+  }
+
+  streamId = 1; // a single recorded stream at a time
+  return m_recordedStream.Open(url);
+}
+
+void CPvrClient::CloseRecordedStream(int64_t streamId)
+{
+  m_recordedStream.Close();
+}
+
+int CPvrClient::ReadRecordedStream(int64_t streamId, unsigned char* buffer, unsigned int size)
+{
+  return m_recordedStream.Read(buffer, size);
+}
+
+int64_t CPvrClient::SeekRecordedStream(int64_t streamId, int64_t position, int whence)
+{
+  return m_recordedStream.Seek(position, whence);
+}
+
+int64_t CPvrClient::LengthRecordedStream(int64_t streamId)
+{
+  return m_recordedStream.Length();
+}
+
+PVR_ERROR CPvrClient::IsRecordedStreamRealTime(int64_t streamId, bool& isRealTime)
+{
+  isRealTime = false;
   return PVR_ERROR_NO_ERROR;
 }
