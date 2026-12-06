@@ -37,13 +37,16 @@ bool LiveStream::Open(const std::string& url, double prebufferSeconds)
     return false;
   }
 
-  // Read until the PCR shows `prebufferSeconds` of broadcast time.
+  // Read until the stream can start at a video sequence header (so that Kodi gets the
+  // codec parameters from the first video packet instead of waiting for a later one) and
+  // the PCR shows `prebufferSeconds` of broadcast time after that point.
   const auto started = std::chrono::steady_clock::now();
   std::vector<uint8_t> buffer;
   buffer.reserve(4 * 1024 * 1024);
+  std::optional<ts::StartPoint> start;
   std::optional<ts::Pcr> first;
   double buffered = 0.0;
-  while (buffered < prebufferSeconds && buffer.size() < kMaxPrebuffer &&
+  while ((!start || buffered < prebufferSeconds) && buffer.size() < kMaxPrebuffer &&
          std::chrono::steady_clock::now() - started < kMaxPrebufferTime)
   {
     const size_t old = buffer.size();
@@ -56,22 +59,39 @@ bool LiveStream::Open(const std::string& url, double prebufferSeconds)
     }
     buffer.resize(old + static_cast<size_t>(read));
 
+    if (!start)
+      start = ts::FindVideoStart(buffer.data(), buffer.size());
+    if (!start)
+      continue;
     if (!first)
-      first = ts::FindPcr(buffer.data(), buffer.size(), -1, false);
+      first = ts::FindPcr(buffer.data() + start->offset, buffer.size() - start->offset, -1, false);
     if (first)
     {
       // Only the newest data can hold a later PCR; look a little before it so
       // that a packet split across two reads is still found.
-      const size_t from = old > 2 * ts::kPacketSize ? old - 2 * ts::kPacketSize : 0;
+      size_t from = old > 2 * ts::kPacketSize ? old - 2 * ts::kPacketSize : 0;
+      from = std::max(from, start->offset);
       if (const auto last = ts::FindPcr(buffer.data() + from, buffer.size() - from, first->pid, true))
         buffered = ts::Seconds(first->value, last->value);
     }
   }
 
+  if (start)
+  {
+    // PAT and PMT first, then everything from the sequence header on.
+    std::vector<uint8_t> aligned;
+    aligned.reserve(buffer.size() - start->offset + 2 * ts::kPacketSize);
+    for (const auto table : {start->pat, start->pmt})
+      aligned.insert(aligned.end(), buffer.begin() + *table,
+                     buffer.begin() + *table + ts::kPacketSize);
+    aligned.insert(aligned.end(), buffer.begin() + start->offset, buffer.end());
+    buffer = std::move(aligned);
+  }
+
   const double waited =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  kodi::Log(ADDON_LOG_DEBUG, "Live stream pre-buffered %.2f s (%zu KB) in %.2f s", buffered,
-            buffer.size() / 1024, waited);
+  kodi::Log(ADDON_LOG_DEBUG, "Live stream pre-buffered %.2f s (%zu KB, %s) in %.2f s", buffered,
+            buffer.size() / 1024, start ? "aligned to a sequence header" : "not aligned", waited);
 
   if (buffer.empty())
   {
