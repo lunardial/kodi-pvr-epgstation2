@@ -13,6 +13,7 @@
 #include "Settings.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -104,6 +105,9 @@ private:
   int64_t EstimateRecordedSeconds(int64_t recordedId, time_t start, time_t end) const;
   int LiveEdgePosition(const epgstation2::Recording& recording) const;
   void UpdateLoop();
+  // EPGStation creates rule reservations in the background, so poll the timers a few
+  // more times shortly after a change.
+  void ScheduleTimerFollowUp();
   static unsigned int ToUniqueId(int64_t channelId);
   static int ChannelNumber(const epgstation2::Channel& channel);
   static bool IsRadio(const epgstation2::Channel& channel);
@@ -146,4 +150,7 @@ private:
   std::mutex m_updateMutex;
   std::condition_variable m_updateCondition;
   std::atomic<bool> m_stopUpdate{false};
+  bool m_updateWake = false; // guarded by m_updateMutex
+  int m_timerFollowUps = 0; // guarded by m_updateMutex
+  std::chrono::steady_clock::time_point m_timerFollowUpAt; // guarded by m_updateMutex
 };

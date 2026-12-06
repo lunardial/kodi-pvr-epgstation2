@@ -1,3 +1,7 @@
+v0.3.3
+- Timers: after adding, changing or deleting a timer, refresh the list again a few
+  times over the next ~25 s so reservations that EPGStation creates for a new rule show up
+
 v0.3.2
 - Fix Kodi crash when creating a rule from some titles: the title cleanup cut a UTF-8
   character in half and building the request threw an exception

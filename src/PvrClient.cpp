@@ -166,15 +166,43 @@ void CPvrClient::UpdateLoop()
 {
   // EPGStation has no push notifications: poll a cheap fingerprint of the recording
   // list and let Kodi reload the recordings only when it changes.
+  using Clock = std::chrono::steady_clock;
   constexpr auto kInterval = std::chrono::seconds(60);
   std::string lastSignature = m_api.GetRecordingsSignature().value_or("");
   int timerTick = 0;
+  auto nextPoll = Clock::now() + kInterval;
   while (!m_stopUpdate)
   {
-    std::unique_lock<std::mutex> lock(m_updateMutex);
-    if (m_updateCondition.wait_for(lock, kInterval, [this] { return m_stopUpdate.load(); }))
-      break;
-    lock.unlock();
+    bool followUpDue = false;
+    {
+      std::unique_lock<std::mutex> lock(m_updateMutex);
+      auto wake = nextPoll;
+      if (m_timerFollowUps > 0 && m_timerFollowUpAt < wake)
+        wake = m_timerFollowUpAt;
+      m_updateCondition.wait_until(lock, wake,
+                                   [this] { return m_stopUpdate.load() || m_updateWake; });
+      if (m_stopUpdate)
+        break;
+      if (m_updateWake)
+      {
+        // A follow-up was scheduled: recompute the wake-up time.
+        m_updateWake = false;
+        continue;
+      }
+      if (m_timerFollowUps > 0 && Clock::now() >= m_timerFollowUpAt)
+      {
+        followUpDue = true;
+        --m_timerFollowUps;
+        m_timerFollowUpAt = Clock::now() + std::chrono::seconds(10);
+      }
+    }
+
+    if (followUpDue)
+      TriggerTimerUpdate();
+
+    if (Clock::now() < nextPoll)
+      continue;
+    nextPoll = Clock::now() + kInterval;
 
     if (const auto inProgress = m_api.GetInProgressRecordings())
     {
@@ -198,6 +226,17 @@ void CPvrClient::UpdateLoop()
       TriggerTimerUpdate();
     }
   }
+}
+
+void CPvrClient::ScheduleTimerFollowUp()
+{
+  {
+    std::lock_guard<std::mutex> lock(m_updateMutex);
+    m_timerFollowUps = 3; // about 3 s, 13 s and 23 s after the change
+    m_timerFollowUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    m_updateWake = true;
+  }
+  m_updateCondition.notify_all();
 }
 
 bool CPvrClient::LoadChannels()
@@ -1004,6 +1043,7 @@ PVR_ERROR CPvrClient::AddTimer(const kodi::addon::PVRTimer& timer)
     if (!ok)
       return PVR_ERROR_SERVER_ERROR;
     TriggerTimerUpdate();
+    ScheduleTimerFollowUp();
     return PVR_ERROR_NO_ERROR;
   }
   catch (const std::exception& e)
@@ -1026,6 +1066,7 @@ PVR_ERROR CPvrClient::DeleteTimer(const kodi::addon::PVRTimer& timer, bool force
     if (!ok)
       return PVR_ERROR_SERVER_ERROR;
     TriggerTimerUpdate();
+    ScheduleTimerFollowUp();
     return PVR_ERROR_NO_ERROR;
   }
   catch (const std::exception& e)
@@ -1093,6 +1134,7 @@ PVR_ERROR CPvrClient::UpdateTimer(const kodi::addon::PVRTimer& timer)
     if (!ok)
       return PVR_ERROR_SERVER_ERROR;
     TriggerTimerUpdate();
+    ScheduleTimerFollowUp();
     return PVR_ERROR_NO_ERROR;
   }
   catch (const std::exception& e)
