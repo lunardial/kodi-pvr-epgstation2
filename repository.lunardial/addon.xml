@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon
+  id="repository.lunardial"
+  version="1.0.0"
+  name="lunardial Add-on Repository"
+  provider-name="lunardial">
+  <extension point="xbmc.addon.repository" name="lunardial Add-on Repository">
+    <!-- One directory per platform: Kodi only lists the add-ons whose <platform>
+         matches the device, so each device gets the right binary. -->
+    <dir>
+      <info compressed="false">https://lunardial.github.io/kodi-pvr-epgstation2/common/addons.xml</info>
+      <checksum>https://lunardial.github.io/kodi-pvr-epgstation2/common/addons.xml.md5</checksum>
+      <datadir zip="true">https://lunardial.github.io/kodi-pvr-epgstation2/common/</datadir>
+    </dir>
+    <dir>
+      <info compressed="false">https://lunardial.github.io/kodi-pvr-epgstation2/windows-x86_64/addons.xml</info>
+      <checksum>https://lunardial.github.io/kodi-pvr-epgstation2/windows-x86_64/addons.xml.md5</checksum>
+      <datadir zip="true">https://lunardial.github.io/kodi-pvr-epgstation2/windows-x86_64/</datadir>
+    </dir>
+    <dir>
+      <info compressed="false">https://lunardial.github.io/kodi-pvr-epgstation2/android-aarch64/addons.xml</info>
+      <checksum>https://lunardial.github.io/kodi-pvr-epgstation2/android-aarch64/addons.xml.md5</checksum>
+      <datadir zip="true">https://lunardial.github.io/kodi-pvr-epgstation2/android-aarch64/</datadir>
+    </dir>
+    <dir>
+      <info compressed="false">https://lunardial.github.io/kodi-pvr-epgstation2/android-armv7/addons.xml</info>
+      <checksum>https://lunardial.github.io/kodi-pvr-epgstation2/android-armv7/addons.xml.md5</checksum>
+      <datadir zip="true">https://lunardial.github.io/kodi-pvr-epgstation2/android-armv7/</datadir>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <platform>all</platform>
+    <license>GPL-3.0-only</license>
+    <source>https://github.com/lunardial/kodi-pvr-epgstation2</source>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+    <summary lang="en_GB">Updates for EPGStation v2 PVR Client</summary>
+    <summary lang="ja_JP">EPGStation v2 PVR Client の更新用リポジトリ</summary>
+    <description lang="en_GB">Install this repository to get EPGStation v2 PVR Client and its updates directly in Kodi.</description>
+    <description lang="ja_JP">このリポジトリを入れると、EPGStation v2 PVR Client のインストールと自動更新が Kodi の中でできるようになります。</description>
+  </extension>
+</addon>

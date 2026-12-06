@@ -52,12 +52,24 @@ Android 版はビルドのみで、実機での動作はまだ確認していま
 
 ## インストール
 
-1. [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases) から、お使いの環境に合った zip をダウンロードします。
-2. Kodi で「設定 → システム → アドオン」を開き、「提供元不明のアドオン」をオンにします（初回のみ）。
-3. 「アドオン → zip ファイルからインストール」で、ダウンロードした zip を選びます。
-4. 「マイアドオン → PVR クライアント → EPGStation v2 PVR Client」の「設定」で、EPGStation の URL を入れて有効にします。
+### リポジトリから入れる（おすすめ・自動更新あり）
 
-更新するときは、新しい zip を同じ手順で入れれば上書きされます。
+最初に一度だけ「lunardial Add-on Repository」を入れておくと、以後の更新は Kodi が自動で行います。Windows・Android とも、お使いの環境に合ったものが自動で選ばれます。
+
+1. Kodi で「設定 → システム → アドオン」を開き、「提供元不明のアドオン」をオンにします。
+2. 「設定 → ファイルマネージャー → ソースを追加」で、URL に `https://lunardial.github.io/kodi-pvr-epgstation2/` を入れ、名前（例: `lunardial`）を付けて保存します。
+3. 「アドオン → zip ファイルからインストール」で、いま追加したソースを開き、`repository.lunardial.zip` を選びます。
+4. 「アドオン → リポジトリからインストール → lunardial Add-on Repository → PVR クライアント → EPGStation v2 PVR Client」を選んでインストールします。
+5. 「マイアドオン → PVR クライアント → EPGStation v2 PVR Client」の「設定」で、EPGStation の URL を入れて有効にします。
+
+パソコンで [配布ページ](https://lunardial.github.io/kodi-pvr-epgstation2/) から `repository.lunardial.zip` をダウンロードし、手順 3 でそのファイルを選んでもかまいません。
+
+### zip を直接入れる
+
+1. [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases) から、お使いの環境に合った zip をダウンロードします。
+2. 「提供元不明のアドオン」をオンにしたうえで、「アドオン → zip ファイルからインストール」でダウンロードした zip を選びます。
+
+この方法では自動更新されません。更新するときは、新しい zip を同じ手順で入れてください。あとからリポジトリを入れれば、そこから先は自動更新になります。
 
 ## ビルド
 

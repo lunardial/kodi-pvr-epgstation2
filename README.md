@@ -52,12 +52,24 @@ The Android packages are built but have not been tested on a real device yet. Ma
 
 ## Installation
 
-1. Download the zip for your platform from [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases).
-2. In Kodi, open Settings → System → Add-ons and turn on "Unknown sources" (first time only).
-3. Choose Add-ons → Install from zip file and select the downloaded zip.
-4. Open My add-ons → PVR clients → EPGStation v2 PVR Client → Configure, enter your EPGStation URL and enable the add-on.
+### From the repository (recommended, with automatic updates)
 
-To update, install the new zip the same way.
+Install "lunardial Add-on Repository" once and Kodi keeps the add-on up to date. The right package for Windows or Android is picked automatically.
+
+1. In Kodi, open Settings → System → Add-ons and turn on "Unknown sources".
+2. Open Settings → File manager → Add source, enter `https://lunardial.github.io/kodi-pvr-epgstation2/` and give it a name (e.g. `lunardial`).
+3. Choose Add-ons → Install from zip file, open the source you just added and select `repository.lunardial.zip`.
+4. Choose Add-ons → Install from repository → lunardial Add-on Repository → PVR clients → EPGStation v2 PVR Client.
+5. Open My add-ons → PVR clients → EPGStation v2 PVR Client → Configure, enter your EPGStation URL and enable the add-on.
+
+You can also download `repository.lunardial.zip` from the [download page](https://lunardial.github.io/kodi-pvr-epgstation2/) and select that file in step 3.
+
+### From a zip file
+
+1. Download the zip for your platform from [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases).
+2. With "Unknown sources" turned on, choose Add-ons → Install from zip file and select the downloaded zip.
+
+This does not update automatically. Install a newer zip the same way, or add the repository later to get automatic updates.
 
 ## Building
 
@@ -65,6 +77,7 @@ The add-on is built with Kodi's binary add-on build system (same as the official
 Every push builds the add-on for Linux, Windows x64 and Android (arm64-v8a, armeabi-v7a) on GitHub Actions; the Windows and Android zips are available as workflow artifacts.
 Pushing a version tag (`v1.2.3`, matching the version in `addon.xml.in`) also publishes those zips as a GitHub release.
 For Android, the workflow uses the NDK with `.github/android/toolchain.cmake`.
+After every build, the "Kodi repository" workflow publishes the Kodi add-on repository on GitHub Pages from the latest release (`scripts/build_repo.py`, add-on in `repository.lunardial/`).
 
 Local build (Linux):
 
@@ -107,6 +120,8 @@ pvr.epgstation2/tests/run.sh xbmc/xbmc/addons/kodi-dev-kit/include
 | `lib/nlohmann/json.hpp` | [nlohmann/json](https://github.com/nlohmann/json) 3.11.3 (MIT) |
 | `tests/` | Standalone tests |
 | `.github/icon/icon.svg` | Source of the add-on icon |
+| `repository.lunardial/` | Kodi repository add-on (update source served from GitHub Pages) |
+| `scripts/build_repo.py` | Builds the repository site from the release zips |
 
 ## Acknowledgements
 

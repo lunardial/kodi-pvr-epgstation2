@@ -1,0 +1,50 @@
+name: Kodi repository
+
+# Publishes the Kodi add-on repository (repository.lunardial) on GitHub Pages.
+# Runs after every Build run, so a new release (created by the Build run of a version
+# tag) and changes to repository.lunardial/ reach Kodi without extra steps. The site
+# always serves the latest GitHub release.
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download -R "$GITHUB_REPOSITORY" -p '*.zip' -D release
+
+      - name: Build repository
+        run: python3 scripts/build_repo.py release repository.lunardial site
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
