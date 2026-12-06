@@ -1,3 +1,8 @@
+v0.5.0
+- Live TV via Mirakurun: the stream now goes through a small local relay inside the
+  add-on. It starts at a video sequence header and hands Kodi about one second of
+  data at once, so playback starts quickly and does not stall afterwards
+
 v0.4.4
 - Live TV via Mirakurun: start the stream at a video sequence header (with PAT/PMT in
   front) so that Kodi can decode the first video packet instead of waiting several

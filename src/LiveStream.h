@@ -20,12 +20,13 @@
 namespace epgstation2
 {
 
-// Live TV stream read through the add-on, with a short pre-buffer.
+// Live TV stream read by the add-on (see LiveProxy), with a short pre-buffer.
 //
 // Mirakurun starts sending a channel almost immediately but only at broadcast speed.
 // Handing it to Kodi as a plain URL makes Kodi start playback with a fraction of a
-// second buffered, run dry a few seconds later and stall to re-buffer. Reading the
-// first second (measured with the PCR) before Kodi sees any data avoids that stall.
+// second buffered, run dry a few seconds later and stall to re-buffer. The stream is
+// therefore started at a video sequence header and the first second (measured with
+// the PCR) is read before any of it is passed on.
 class ATTR_DLL_LOCAL LiveStream
 {
 public:
@@ -40,10 +41,6 @@ private:
   std::vector<uint8_t> m_prebuffer;
   size_t m_prebufferPos = 0;
   std::atomic<bool> m_open{false};
-  // Diagnostics: how fast Kodi pulls the stream after it was opened.
-  std::chrono::steady_clock::time_point m_openedAt;
-  int64_t m_bytesRead = 0;
-  int64_t m_nextReport = 0;
 };
 
 } // namespace epgstation2

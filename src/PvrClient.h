@@ -9,7 +9,7 @@
 
 #include "EpgStationClient.h"
 #include "PositionStore.h"
-#include "LiveStream.h"
+#include "LiveProxy.h"
 #include "RecordedStream.h"
 #include "Settings.h"
 
@@ -82,12 +82,6 @@ public:
   PVR_ERROR IsEPGTagRecordable(const kodi::addon::PVREPGTag& tag, bool& isRecordable) override;
 
   // Chasing playback of recordings that are still being written
-  bool OpenLiveStream(const kodi::addon::PVRChannel& channel) override;
-  void CloseLiveStream() override;
-  int ReadLiveStream(unsigned char* buffer, unsigned int size) override;
-  int64_t SeekLiveStream(int64_t position, int whence) override { return -1; }
-  int64_t LengthLiveStream() override { return -1; }
-  bool IsRealTimeStream() override { return m_liveStream.IsOpen() && m_settings.mirakurunRealtime; }
   bool OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId) override;
   void CloseRecordedStream(int64_t streamId) override;
   int ReadRecordedStream(int64_t streamId, unsigned char* buffer, unsigned int size) override;
@@ -154,7 +148,7 @@ private:
   mutable std::mutex m_growthMutex;
   std::map<int64_t, SizeGrowth> m_growth;
 
-  epgstation2::LiveStream m_liveStream;
+  epgstation2::LiveProxy m_liveProxy;
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;
