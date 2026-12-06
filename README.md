@@ -5,8 +5,6 @@
 A community-made Kodi PVR client for [EPGStation](https://github.com/l3tnun/EPGStation) v2, developed and maintained as a personal project.
 It is not part of the EPGStation project itself, so please report any issues in this repository.
 
-> **Status:** Early development. Not ready for everyday use yet.
-
 ## Features
 
 - [x] Channels (grouped by Terrestrial / BS / CS) and channel logos
@@ -42,16 +40,31 @@ With Mirakurun, the add-on has the first second of video ready in about 1–2 se
 | EPGStation | v2.x |
 | Kodi | 22 "Piers" |
 
-Target platforms: Windows (x64) and Android (arm64, e.g. Google TV devices).
+Platforms:
+
+| Platform | File | Tested |
+|---|---|---|
+| Windows (x64) | `pvr.epgstation2-<version>-windows-x64.zip` | Yes |
+| Android (64-bit ARM) | `pvr.epgstation2-<version>-android-aarch64.zip` | Not yet |
+| Android (32-bit ARM) | `pvr.epgstation2-<version>-android-armv7.zip` | Not yet |
+
+The Android packages are built but have not been tested on a real device yet. Many Google TV devices run a 32-bit Kodi even on a 64-bit CPU, so pick the package that matches the CPU shown in Kodi's System information (aarch64 or armv7). Reports of whether it works are welcome in the issues.
 
 ## Installation
 
-Installation instructions will be added once the first release is available.
+1. Download the zip for your platform from [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases).
+2. In Kodi, open Settings → System → Add-ons and turn on "Unknown sources" (first time only).
+3. Choose Add-ons → Install from zip file and select the downloaded zip.
+4. Open My add-ons → PVR clients → EPGStation v2 PVR Client → Configure, enter your EPGStation URL and enable the add-on.
+
+To update, install the new zip the same way.
 
 ## Building
 
 The add-on is built with Kodi's binary add-on build system (same as the official PVR add-ons).
-Every push builds Linux and Windows x64 packages on GitHub Actions; the Windows zip is available as a workflow artifact.
+Every push builds the add-on for Linux, Windows x64 and Android (arm64-v8a, armeabi-v7a) on GitHub Actions; the Windows and Android zips are available as workflow artifacts.
+Pushing a version tag (`v1.2.3`, matching the version in `addon.xml.in`) also publishes those zips as a GitHub release.
+For Android, the workflow uses the NDK with `.github/android/toolchain.cmake`.
 
 Local build (Linux):
 
@@ -93,6 +106,7 @@ pvr.epgstation2/tests/run.sh xbmc/xbmc/addons/kodi-dev-kit/include
 | `pvr.epgstation2/` | Add-on metadata, settings and translations |
 | `lib/nlohmann/json.hpp` | [nlohmann/json](https://github.com/nlohmann/json) 3.11.3 (MIT) |
 | `tests/` | Standalone tests |
+| `.github/icon/icon.svg` | Source of the add-on icon |
 
 ## Acknowledgements
 

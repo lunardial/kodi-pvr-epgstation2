@@ -1,3 +1,9 @@
+v1.0.0
+- First stable release
+- New add-on icon
+- Android builds (arm64 and 32-bit ARM). Not tested on a real device yet
+- Releases are published on GitHub with zips for Windows and Android
+
 v0.5.1
 - Settings: removed the "pre-buffer" and "real-time stream" options for Mirakurun live
   TV that were added for testing. The add-on now always buffers about one second and

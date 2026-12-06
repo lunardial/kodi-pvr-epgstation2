@@ -5,8 +5,6 @@
 個人が趣味で開発・メンテナンスしている、[EPGStation](https://github.com/l3tnun/EPGStation) v2 向けの Kodi PVR アドオンです。
 EPGStation 本体とは別のプロジェクトのため、このアドオンについてのご質問や不具合報告は、このリポジトリの Issue にお寄せください。
 
-> **ステータス:** 開発初期段階です。まだ日常的な利用には向いていません。
-
 ## 機能
 
 - [x] チャンネル一覧（地上波・BS・CS ごとのグループ分け、局ロゴ）
@@ -42,11 +40,24 @@ Mirakurun から直接受け取る場合、アドオンが映像をためるま�
 | EPGStation | v2.x |
 | Kodi | 22 "Piers" |
 
-対応プラットフォーム: Windows（x64）、Android（arm64。Google TV 端末など）
+対応プラットフォーム:
+
+| プラットフォーム | ファイル名 | 動作確認 |
+|---|---|---|
+| Windows（x64） | `pvr.epgstation2-<バージョン>-windows-x64.zip` | 確認済み |
+| Android（64bit ARM） | `pvr.epgstation2-<バージョン>-android-aarch64.zip` | 未確認 |
+| Android（32bit ARM） | `pvr.epgstation2-<バージョン>-android-armv7.zip` | 未確認 |
+
+Android 版はビルドのみで、実機での動作はまだ確認していません。Google TV 端末などでは、端末が 64bit でも 32bit 版の Kodi が入っていることがあります。Kodi の「システム情報」で表示される CPU の種類（aarch64 / armv7）に合わせて選んでください。動いた・動かなかったという報告は Issue で歓迎します。
 
 ## インストール
 
-正式リリース後に手順を追記します。開発版は、GitHub Actions の「Build」ワークフローから Windows 用の zip をダウンロードし、Kodi の「アドオン → zip ファイルからインストール」で入れられます。
+1. [Releases](https://github.com/lunardial/kodi-pvr-epgstation2/releases) から、お使いの環境に合った zip をダウンロードします。
+2. Kodi で「設定 → システム → アドオン」を開き、「提供元不明のアドオン」をオンにします（初回のみ）。
+3. 「アドオン → zip ファイルからインストール」で、ダウンロードした zip を選びます。
+4. 「マイアドオン → PVR クライアント → EPGStation v2 PVR Client」の「設定」で、EPGStation の URL を入れて有効にします。
+
+更新するときは、新しい zip を同じ手順で入れれば上書きされます。
 
 ## ビルド
 
