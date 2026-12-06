@@ -566,6 +566,8 @@ bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, 
     if (!file)
       return false;
     url = m_api.VideoFileUrl(file->id);
+    m_recordedStreamStart = r->startTime;
+    m_recordedStreamEnd = r->endTime;
   }
 
   streamId = 1; // a single recorded stream at a time
@@ -574,6 +576,7 @@ bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, 
 
 void CPvrClient::CloseRecordedStream(int64_t streamId)
 {
+  m_recordedStreamStart = 0;
   m_recordedStream.Close();
 }
 
@@ -595,5 +598,28 @@ int64_t CPvrClient::LengthRecordedStream(int64_t streamId)
 PVR_ERROR CPvrClient::IsRecordedStreamRealTime(int64_t streamId, bool& isRealTime)
 {
   isRealTime = false;
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRStreamTimes& times)
+{
+  // Without this Kodi estimates the duration once from the size at open time, so the
+  // total time shown during chasing playback would stay frozen. Report how much has
+  // been recorded so far instead (recording runs in real time).
+  constexpr int64_t kTimeBase = 1000000; // STREAM_TIME_BASE (microseconds)
+  const time_t start = m_recordedStreamStart;
+  const time_t end = m_recordedStreamEnd;
+  if (start <= 0)
+    return PVR_ERROR_NOT_IMPLEMENTED;
+
+  const time_t now = std::time(nullptr);
+  const int64_t recorded =
+      std::clamp<int64_t>(static_cast<int64_t>(std::min(now, end) - start), 0,
+                          static_cast<int64_t>(end - start));
+
+  times.SetStartTime(0); // must be 0 for recordings
+  times.SetPTSStart(0);
+  times.SetPTSBegin(0);
+  times.SetPTSEnd(recorded * kTimeBase);
   return PVR_ERROR_NO_ERROR;
 }

@@ -72,6 +72,7 @@ public:
   int64_t SeekRecordedStream(int64_t streamId, int64_t position, int whence) override;
   int64_t LengthRecordedStream(int64_t streamId) override;
   PVR_ERROR IsRecordedStreamRealTime(int64_t streamId, bool& isRealTime) override;
+  PVR_ERROR GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRStreamTimes& times) override;
 
 private:
   static std::optional<std::string> HttpRequest(const std::string& method, const std::string& url);
@@ -96,6 +97,8 @@ private:
   std::map<unsigned int, int64_t> m_uidToChannelId;
   std::vector<epgstation2::Recording> m_recordings;
   epgstation2::RecordedStream m_recordedStream;
+  std::atomic<time_t> m_recordedStreamStart{0};
+  std::atomic<time_t> m_recordedStreamEnd{0};
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;
