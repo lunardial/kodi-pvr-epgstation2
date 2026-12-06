@@ -24,6 +24,10 @@ using namespace epgstation2;
 namespace
 {
 constexpr const char* kGroupOrder[] = {"GR", "BS", "CS", "SKY"};
+
+// How much of the Mirakurun stream the live proxy hands Kodi at once (see LiveProxy).
+// About one second starts playback quickly and keeps it from stalling afterwards.
+constexpr double kLivePrebufferSeconds = 1.0;
 } // namespace
 
 CPvrClient::CPvrClient(const kodi::addon::IInstanceInfo& instance)
@@ -160,12 +164,12 @@ void CPvrClient::Connect()
 
 void CPvrClient::StartUpdateThread()
 {
-  if (UseMirakurun() && m_settings.mirakurunPrebufferMs > 0)
+  if (UseMirakurun())
   {
     const std::string mirakurunUrl = m_settings.mirakurunUrl;
     m_liveProxy.Start([mirakurunUrl](int64_t channelId)
                       { return EpgStationClient::MirakurunStreamUrl(mirakurunUrl, channelId); },
-                      m_settings.mirakurunPrebufferMs / 1000.0);
+                      kLivePrebufferSeconds);
   }
   m_updateThread = std::thread([this] { UpdateLoop(); });
 }
@@ -478,12 +482,12 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
     channelId = it->second;
   }
 
-  // With Mirakurun, the stream goes through the local proxy (see LiveProxy) unless the
-  // pre-buffer is 0, in which case Kodi reads Mirakurun directly.
+  // With Mirakurun, the stream goes through the local proxy (see LiveProxy). If the proxy
+  // could not start, Kodi reads Mirakurun directly.
   std::string url;
   if (UseMirakurun())
   {
-    url = m_settings.mirakurunPrebufferMs > 0 ? m_liveProxy.Url(channelId) : std::string();
+    url = m_liveProxy.Url(channelId);
     if (url.empty())
       url = EpgStationClient::MirakurunStreamUrl(m_settings.mirakurunUrl, channelId);
   }
@@ -493,8 +497,7 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
   }
   properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL, url);
   properties.emplace_back(PVR_STREAM_PROPERTY_MIMETYPE, "video/mp2t");
-  properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM,
-                          (!UseMirakurun() || m_settings.mirakurunRealtime) ? "true" : "false");
+  properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, "true");
   return PVR_ERROR_NO_ERROR;
 }
 

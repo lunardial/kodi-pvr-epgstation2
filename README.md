@@ -26,6 +26,15 @@ It is not part of the EPGStation project itself, so please report any issues in 
 | Live stream mode | Index of the M2TS live stream entry in EPGStation's `config.yml` (0 = first entry) |
 | Mirakurun URL | Optional. If your EPGStation uses Mirakurun, set its URL (e.g. `http://192.168.1.10:40772`) to receive live TV directly from it. Channel switching becomes much faster. Leave empty to use EPGStation only |
 
+## How live TV works
+
+The add-on can receive live TV in two ways.
+
+- **Through EPGStation (default)**: Kodi plays EPGStation's M2TS live stream. This needs nothing but EPGStation, but switching channels is slow.
+- **Directly from Mirakurun (when "Mirakurun URL" is set)**: a small relay inside the add-on (listening on `127.0.0.1` only, not reachable from other devices) receives the stream from Mirakurun, starts it at a video sequence header and hands Kodi about one second of data at once. Playback starts quickly and does not stall afterwards.
+
+With Mirakurun, the add-on has the first second of video ready in about 1–2 seconds. How soon the picture appears depends on the channel: some channels show up right away, while on others Kodi takes a few more seconds to get ready.
+
 ## Requirements
 
 | Component | Version |
@@ -77,6 +86,9 @@ pvr.epgstation2/tests/run.sh xbmc/xbmc/addons/kodi-dev-kit/include
 |---|---|
 | `src/EpgStationClient.*` | EPGStation v2 REST API client (Kodi independent) |
 | `src/PvrClient.*` | Kodi PVR client implementation |
+| `src/LiveProxy.*` | Local HTTP relay for live TV from Mirakurun (127.0.0.1 only) |
+| `src/LiveStream.*`, `src/TsPcr.h` | Reads the Mirakurun stream, aligns it to a sequence header and pre-buffers by PCR time |
+| `src/RecordedStream.*` | Seekable stream for chasing playback of recordings in progress |
 | `src/Genre.h` | ARIB genre to Kodi genre mapping |
 | `pvr.epgstation2/` | Add-on metadata, settings and translations |
 | `lib/nlohmann/json.hpp` | [nlohmann/json](https://github.com/nlohmann/json) 3.11.3 (MIT) |
