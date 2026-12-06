@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.5...4.0)
+project(pvr.epgstation2)
+
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR})
+
+find_package(Kodi REQUIRED)
+
+include_directories(${KODI_INCLUDE_DIR}/.. # same include layout as the official PVR add-ons
+                    ${PROJECT_SOURCE_DIR}/lib)
+
+set(EPGSTATION2_SOURCES src/Addon.cpp
+                        src/EpgStationClient.cpp
+                        src/PvrClient.cpp)
+
+set(EPGSTATION2_HEADERS src/Addon.h
+                        src/EpgStationClient.h
+                        src/Genre.h
+                        src/PvrClient.h
+                        src/Settings.h)
+
+build_addon(pvr.epgstation2 EPGSTATION2 DEPLIBS)
+
+include(CPack)

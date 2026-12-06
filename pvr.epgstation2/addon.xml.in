@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon
+  id="pvr.epgstation2"
+  version="0.1.0"
+  name="EPGStation v2 PVR Client"
+  provider-name="lunardial">
+  <requires>@ADDON_DEPENDS@</requires>
+  <extension
+    point="kodi.pvrclient"
+    library_@PLATFORM@="@LIBRARY_FILENAME@"/>
+  <extension point="xbmc.addon.metadata">
+    <platform>@PLATFORM@</platform>
+    <license>GPL-3.0-only</license>
+    <source>https://github.com/lunardial/kodi-pvr-epgstation2</source>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+    <summary lang="en_GB">PVR client for EPGStation v2</summary>
+    <summary lang="ja_JP">EPGStation v2 用の PVR クライアント</summary>
+    <description lang="en_GB">A community-made PVR client that connects Kodi to EPGStation v2. Watch live TV with the program guide (recordings and timers are planned).</description>
+    <description lang="ja_JP">Kodi と EPGStation v2 をつなぐ、個人開発の PVR クライアントです。番組表つきでライブ視聴ができます（録画・予約は今後対応予定）。</description>
+    <disclaimer lang="en_GB">This add-on is developed independently from the EPGStation project. Please report issues to the add-on's GitHub repository.</disclaimer>
+    <disclaimer lang="ja_JP">このアドオンは EPGStation 本体とは別に開発されています。不具合はアドオンの GitHub リポジトリへご報告ください。</disclaimer>
+  </extension>
+</addon>

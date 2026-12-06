@@ -1,0 +1,66 @@
+# Kodi Media Center language file
+# Addon Name: EPGStation v2 PVR Client
+# Addon id: pvr.epgstation2
+# Addon Provider: lunardial
+msgid ""
+msgstr ""
+"Project-Id-Version: pvr.epgstation2\n"
+"Report-Msgid-Bugs-To: https://github.com/lunardial/kodi-pvr-epgstation2/issues\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en_GB\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30000"
+msgid "Connection"
+msgstr ""
+
+msgctxt "#30001"
+msgid "EPGStation URL"
+msgstr ""
+
+msgctxt "#30002"
+msgid "URL of the EPGStation server, e.g. http://192.168.1.10:8888"
+msgstr ""
+
+msgctxt "#30010"
+msgid "Live TV"
+msgstr ""
+
+msgctxt "#30011"
+msgid "Live stream mode"
+msgstr ""
+
+msgctxt "#30012"
+msgid "Index of the M2TS live stream setting in EPGStation's config.yml (0 = first entry)"
+msgstr ""
+
+msgctxt "#30100"
+msgid "Terrestrial"
+msgstr ""
+
+msgctxt "#30101"
+msgid "BS"
+msgstr ""
+
+msgctxt "#30102"
+msgid "CS"
+msgstr ""
+
+msgctxt "#30103"
+msgid "SKY PerfecTV!"
+msgstr ""
+
+msgctxt "#30200"
+msgid "EPGStation is not reachable"
+msgstr ""
+
+msgctxt "#30201"
+msgid "Unsupported EPGStation version (v2.x is required)"
+msgstr ""
+
+msgctxt "#30202"
+msgid "Failed to load channels from EPGStation"
+msgstr ""
+
