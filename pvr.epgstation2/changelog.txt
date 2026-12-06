@@ -1,3 +1,6 @@
+v0.2.4
+- Fix: stream times for chasing playback were not used by Kodi
+
 v0.2.3
 - Chasing playback: the total time now grows with the recording instead of staying
   at the length estimated when playback started

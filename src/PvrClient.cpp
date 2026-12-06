@@ -601,6 +601,11 @@ PVR_ERROR CPvrClient::IsRecordedStreamRealTime(int64_t streamId, bool& isRealTim
   return PVR_ERROR_NO_ERROR;
 }
 
+PVR_ERROR CPvrClient::GetStreamTimes(kodi::addon::PVRStreamTimes& times)
+{
+  return GetRecordedStreamTimes(1, times);
+}
+
 PVR_ERROR CPvrClient::GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRStreamTimes& times)
 {
   // Without this Kodi estimates the duration once from the size at open time, so the

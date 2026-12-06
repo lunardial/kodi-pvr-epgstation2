@@ -73,6 +73,9 @@ public:
   int64_t LengthRecordedStream(int64_t streamId) override;
   PVR_ERROR IsRecordedStreamRealTime(int64_t streamId, bool& isRealTime) override;
   PVR_ERROR GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRStreamTimes& times) override;
+  // Kodi calls this instead of GetRecordedStreamTimes() unless multiple recorded
+  // streams are supported.
+  PVR_ERROR GetStreamTimes(kodi::addon::PVRStreamTimes& times) override;
 
 private:
   static std::optional<std::string> HttpRequest(const std::string& method, const std::string& url);
