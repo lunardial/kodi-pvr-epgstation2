@@ -54,7 +54,14 @@ EpgStationClient::EpgStationClient(const std::string& serverUrl, HttpRequest htt
 
 std::optional<std::string> EpgStationClient::Get(const std::string& url) const
 {
-  return m_httpRequest("GET", url);
+  return m_httpRequest("GET", url, "");
+}
+
+std::optional<std::string> EpgStationClient::Send(const std::string& method,
+                                                  const std::string& url,
+                                                  const std::string& body) const
+{
+  return m_httpRequest(method, url, body);
 }
 
 std::string EpgStationClient::NormalizeBaseUrl(const std::string& url)
@@ -201,8 +208,7 @@ std::optional<std::string> EpgStationClient::GetRecordingsSignature() const
 
 bool EpgStationClient::DeleteRecording(int64_t recordedId) const
 {
-  return m_httpRequest("DELETE", m_baseUrl + "/api/recorded/" + std::to_string(recordedId))
-      .has_value();
+  return Send("DELETE", m_baseUrl + "/api/recorded/" + std::to_string(recordedId)).has_value();
 }
 
 std::optional<StorageUsage> EpgStationClient::GetStorageUsage() const
@@ -211,6 +217,196 @@ std::optional<StorageUsage> EpgStationClient::GetStorageUsage() const
   if (!body)
     return std::nullopt;
   return ParseStorages(*body);
+}
+
+std::optional<std::vector<Reserve>> EpgStationClient::GetReserves() const
+{
+  constexpr int kPageSize = 100;
+  std::vector<Reserve> all;
+  for (int offset = 0;; offset += kPageSize)
+  {
+    const auto body = Get(m_baseUrl + "/api/reserves?type=all&isHalfWidth=true&offset=" +
+                          std::to_string(offset) + "&limit=" + std::to_string(kPageSize));
+    if (!body)
+      return std::nullopt;
+    auto page = ParseReserves(*body);
+    if (!page)
+      return std::nullopt;
+    const bool lastPage = page->first.size() < static_cast<size_t>(kPageSize) ||
+                          offset + kPageSize >= page->second;
+    std::move(page->first.begin(), page->first.end(), std::back_inserter(all));
+    if (lastPage)
+      break;
+  }
+  return all;
+}
+
+std::optional<std::vector<Rule>> EpgStationClient::GetRules() const
+{
+  constexpr int kPageSize = 100;
+  std::vector<Rule> all;
+  for (int offset = 0;; offset += kPageSize)
+  {
+    const auto body = Get(m_baseUrl + "/api/rules?offset=" + std::to_string(offset) +
+                          "&limit=" + std::to_string(kPageSize));
+    if (!body)
+      return std::nullopt;
+    auto page = ParseRules(*body);
+    if (!page)
+      return std::nullopt;
+    const bool lastPage = page->first.size() < static_cast<size_t>(kPageSize) ||
+                          offset + kPageSize >= page->second;
+    std::move(page->first.begin(), page->first.end(), std::back_inserter(all));
+    if (lastPage)
+      break;
+  }
+  return all;
+}
+
+namespace
+{
+std::optional<int64_t> IdFromResponse(const std::optional<std::string>& body, const char* key)
+{
+  if (!body)
+    return std::nullopt;
+  const auto doc = ParseJson(*body);
+  if (!doc || !doc->is_object())
+    return std::nullopt;
+  const auto id = Value<int64_t>(*doc, key, 0);
+  if (id == 0)
+    return std::nullopt;
+  return id;
+}
+} // namespace
+
+std::optional<int64_t> EpgStationClient::AddReserve(int64_t programId) const
+{
+  const json body = {{"programId", programId}, {"allowEndLack", false}};
+  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", body.dump()), "reserveId");
+}
+
+std::optional<int64_t> EpgStationClient::AddTimeReserve(const std::string& name,
+                                                        int64_t channelId,
+                                                        time_t start,
+                                                        time_t end) const
+{
+  const json body = {{"allowEndLack", false},
+                     {"timeSpecifiedOption",
+                      {{"name", name},
+                       {"channelId", channelId},
+                       {"startAt", static_cast<int64_t>(start) * 1000},
+                       {"endAt", static_cast<int64_t>(end) * 1000}}}};
+  return IdFromResponse(Send("POST", m_baseUrl + "/api/reserves", body.dump()), "reserveId");
+}
+
+bool EpgStationClient::DeleteReserve(int64_t reserveId) const
+{
+  return Send("DELETE", m_baseUrl + "/api/reserves/" + std::to_string(reserveId)).has_value();
+}
+
+bool EpgStationClient::UnskipReserve(int64_t reserveId) const
+{
+  return Send("DELETE", m_baseUrl + "/api/reserves/" + std::to_string(reserveId) + "/skip")
+      .has_value();
+}
+
+std::string EpgStationClient::BuildRuleBody(const std::string& keyword,
+                                            int64_t channelId,
+                                            bool fullText,
+                                            bool enable)
+{
+  json search = {{"keyword", keyword},
+                 {"keyCS", false},
+                 {"keyRegExp", false},
+                 {"name", true},
+                 {"description", fullText},
+                 {"extended", fullText},
+                 {"isFree", false}};
+  if (channelId != 0)
+    search["channelIds"] = json::array({channelId});
+  else
+    search.update({{"GR", true}, {"BS", true}, {"CS", true}, {"SKY", true}});
+
+  const json body = {{"isTimeSpecification", false},
+                     {"searchOption", search},
+                     {"reserveOption",
+                      {{"enable", enable}, {"allowEndLack", false}, {"avoidDuplicate", false}}}};
+  return body.dump();
+}
+
+std::optional<int64_t> EpgStationClient::AddRule(const std::string& keyword,
+                                                 int64_t channelId,
+                                                 bool fullText,
+                                                 bool enable) const
+{
+  return IdFromResponse(
+      Send("POST", m_baseUrl + "/api/rules", BuildRuleBody(keyword, channelId, fullText, enable)),
+      "ruleId");
+}
+
+std::optional<std::string> EpgStationClient::PatchRuleSearch(const std::string& ruleJson,
+                                                             const std::string& keyword,
+                                                             int64_t channelId,
+                                                             bool fullText)
+{
+  auto rule = ParseJson(ruleJson);
+  if (!rule || !rule->is_object())
+    return std::nullopt;
+
+  // GET returns the rule with its id; PUT expects only the options.
+  rule->erase("id");
+  rule->erase("reservesCnt");
+
+  auto& search = (*rule)["searchOption"];
+  if (!search.is_object())
+    search = json::object();
+  search["keyword"] = keyword;
+  search["name"] = true;
+  search["description"] = fullText;
+  search["extended"] = fullText;
+
+  const auto current = search.find("channelIds");
+  const bool hadSingleChannel = current != search.end() && current->is_array() && current->size() == 1;
+  if (channelId != 0)
+  {
+    search["channelIds"] = json::array({channelId});
+    for (const char* type : {"GR", "BS", "CS", "SKY"})
+      search.erase(type);
+  }
+  else if (hadSingleChannel)
+  {
+    // Switched to "any channel": search every broadcast type.
+    search.erase("channelIds");
+    search.update({{"GR", true}, {"BS", true}, {"CS", true}, {"SKY", true}});
+  }
+  return rule->dump();
+}
+
+bool EpgStationClient::UpdateRuleSearch(int64_t ruleId,
+                                        const std::string& keyword,
+                                        int64_t channelId,
+                                        bool fullText) const
+{
+  const std::string url = m_baseUrl + "/api/rules/" + std::to_string(ruleId);
+  const auto current = Get(url);
+  if (!current)
+    return false;
+  const auto patched = PatchRuleSearch(*current, keyword, channelId, fullText);
+  if (!patched)
+    return false;
+  return Send("PUT", url, *patched).has_value();
+}
+
+bool EpgStationClient::SetRuleEnabled(int64_t ruleId, bool enable) const
+{
+  return Send("PUT", m_baseUrl + "/api/rules/" + std::to_string(ruleId) +
+                         (enable ? "/enable" : "/disable"))
+      .has_value();
+}
+
+bool EpgStationClient::DeleteRule(int64_t ruleId) const
+{
+  return Send("DELETE", m_baseUrl + "/api/rules/" + std::to_string(ruleId)).has_value();
 }
 
 std::string EpgStationClient::VideoFileUrl(int64_t videoFileId) const
@@ -400,6 +596,78 @@ std::optional<StorageUsage> EpgStationClient::ParseStorages(const std::string& b
     usage.used += Value<uint64_t>(item, "used", 0);
   }
   return usage;
+}
+
+std::optional<std::pair<std::vector<Reserve>, int>> EpgStationClient::ParseReserves(
+    const std::string& body)
+{
+  const auto doc = ParseJson(body);
+  if (!doc || !doc->is_object())
+    return std::nullopt;
+  const auto items = doc->find("reserves");
+  if (items == doc->end() || !items->is_array())
+    return std::nullopt;
+
+  std::vector<Reserve> reserves;
+  for (const auto& item : *items)
+  {
+    if (!item.is_object())
+      continue;
+    Reserve r;
+    r.id = Value<int64_t>(item, "id", 0);
+    r.ruleId = Value<int64_t>(item, "ruleId", 0);
+    r.programId = Value<int64_t>(item, "programId", 0);
+    r.channelId = Value<int64_t>(item, "channelId", 0);
+    r.startTime = static_cast<time_t>(Value<int64_t>(item, "startAt", 0) / 1000);
+    r.endTime = static_cast<time_t>(Value<int64_t>(item, "endAt", 0) / 1000);
+    r.name = Value<std::string>(item, "name", "");
+    r.description = Value<std::string>(item, "description", "");
+    r.genre1 = Value<int>(item, "genre1", -1);
+    r.subGenre1 = Value<int>(item, "subGenre1", -1);
+    r.isSkip = Value<bool>(item, "isSkip", false);
+    r.isConflict = Value<bool>(item, "isConflict", false);
+    r.isOverlap = Value<bool>(item, "isOverlap", false);
+    r.isTimeSpecified = Value<bool>(item, "isTimeSpecified", false);
+    if (r.id != 0)
+      reserves.push_back(std::move(r));
+  }
+  return std::make_pair(std::move(reserves), Value<int>(*doc, "total", 0));
+}
+
+std::optional<std::pair<std::vector<Rule>, int>> EpgStationClient::ParseRules(
+    const std::string& body)
+{
+  const auto doc = ParseJson(body);
+  if (!doc || !doc->is_object())
+    return std::nullopt;
+  const auto items = doc->find("rules");
+  if (items == doc->end() || !items->is_array())
+    return std::nullopt;
+
+  std::vector<Rule> rules;
+  for (const auto& item : *items)
+  {
+    if (!item.is_object())
+      continue;
+    Rule r;
+    r.id = Value<int64_t>(item, "id", 0);
+    r.reservesCount = Value<int>(item, "reservesCnt", 0);
+    if (const auto search = item.find("searchOption"); search != item.end() && search->is_object())
+    {
+      r.keyword = Value<std::string>(*search, "keyword", "");
+      r.fullText = Value<bool>(*search, "description", false) ||
+                   Value<bool>(*search, "extended", false);
+      if (const auto ids = search->find("channelIds"); ids != search->end() && ids->is_array())
+        for (const auto& id : *ids)
+          if (id.is_number_integer())
+            r.channelIds.push_back(id.get<int64_t>());
+    }
+    if (const auto reserve = item.find("reserveOption"); reserve != item.end() && reserve->is_object())
+      r.enable = Value<bool>(*reserve, "enable", true);
+    if (r.id != 0)
+      rules.push_back(std::move(r));
+  }
+  return std::make_pair(std::move(rules), Value<int>(*doc, "total", 0));
 }
 
 } // namespace epgstation2

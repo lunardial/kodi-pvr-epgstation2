@@ -21,7 +21,8 @@ set(EPGSTATION2_HEADERS src/Addon.h
                         src/PvrClient.h
                         src/RecordedStream.h
                         src/TsPcr.h
-                        src/Settings.h)
+                        src/Settings.h
+                        src/TitleUtil.h)
 
 build_addon(pvr.epgstation2 EPGSTATION2 DEPLIBS)
 

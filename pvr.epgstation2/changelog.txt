@@ -1,3 +1,11 @@
+v0.3.0
+- Timers: list EPGStation reservations and rules
+- Record a program from the guide (one-time reservation)
+- Manual time-specified reservations
+- Rules ("record series"): created from the guide with episode parts removed from the
+  title; keyword / channel / full-text search can be edited, rules can be disabled
+- Reservations made by a rule can be skipped (disable / delete) and restored (enable)
+
 v0.2.6
 - Chasing playback: measure the recorded duration exactly from the MPEG-TS clock (PCR)
   at the start and end of the file, so the total time no longer jitters

@@ -8,6 +8,7 @@
 #include "PvrClient.h"
 
 #include "Genre.h"
+#include "TitleUtil.h"
 
 #include <algorithm>
 #include <chrono>
@@ -37,8 +38,41 @@ CPvrClient::~CPvrClient()
     m_updateThread.join();
 }
 
+namespace
+{
+std::string Base64Encode(const std::string& in)
+{
+  static const char* kTable = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((in.size() + 2) / 3) * 4);
+  size_t i = 0;
+  for (; i + 2 < in.size(); i += 3)
+  {
+    const unsigned v = (static_cast<unsigned char>(in[i]) << 16) |
+                       (static_cast<unsigned char>(in[i + 1]) << 8) |
+                       static_cast<unsigned char>(in[i + 2]);
+    out += kTable[(v >> 18) & 0x3F];
+    out += kTable[(v >> 12) & 0x3F];
+    out += kTable[(v >> 6) & 0x3F];
+    out += kTable[v & 0x3F];
+  }
+  if (i < in.size())
+  {
+    unsigned v = static_cast<unsigned char>(in[i]) << 16;
+    if (i + 1 < in.size())
+      v |= static_cast<unsigned char>(in[i + 1]) << 8;
+    out += kTable[(v >> 18) & 0x3F];
+    out += kTable[(v >> 12) & 0x3F];
+    out += i + 1 < in.size() ? kTable[(v >> 6) & 0x3F] : '=';
+    out += '=';
+  }
+  return out;
+}
+} // namespace
+
 std::optional<std::string> CPvrClient::HttpRequest(const std::string& method,
-                                                   const std::string& url)
+                                                   const std::string& url,
+                                                   const std::string& jsonBody)
 {
   kodi::vfs::CFile file;
   bool opened = false;
@@ -49,6 +83,12 @@ std::optional<std::string> CPvrClient::HttpRequest(const std::string& method,
   else if (file.CURLCreate(url))
   {
     file.CURLAddOption(ADDON_CURL_OPTION_PROTOCOL, "customrequest", method);
+    if (!jsonBody.empty())
+    {
+      // Kodi's curl file expects the request body base64 encoded.
+      file.CURLAddOption(ADDON_CURL_OPTION_HEADER, "Content-Type", "application/json");
+      file.CURLAddOption(ADDON_CURL_OPTION_PROTOCOL, "postdata", Base64Encode(jsonBody));
+    }
     opened = file.CURLOpen(ADDON_READ_NO_CACHE);
   }
 
@@ -127,6 +167,7 @@ void CPvrClient::UpdateLoop()
   // list and let Kodi reload the recordings only when it changes.
   constexpr auto kInterval = std::chrono::seconds(60);
   std::string lastSignature = m_api.GetRecordingsSignature().value_or("");
+  int timerTick = 0;
   while (!m_stopUpdate)
   {
     std::unique_lock<std::mutex> lock(m_updateMutex);
@@ -147,6 +188,13 @@ void CPvrClient::UpdateLoop()
       kodi::Log(ADDON_LOG_DEBUG, "Recording list changed, requesting update");
       lastSignature = *signature;
       TriggerRecordingUpdate();
+      // A recording started or finished: reservation states changed as well.
+      TriggerTimerUpdate();
+    }
+    else if (++timerTick % 5 == 0)
+    {
+      // Reservations also change on their own (rules, EPG updates).
+      TriggerTimerUpdate();
     }
   }
 }
@@ -243,7 +291,7 @@ PVR_ERROR CPvrClient::GetCapabilities(kodi::addon::PVRCapabilities& capabilities
   // Resume positions: kept by the add-on so that recordings in progress can offer
   // "resume from the latest point" (see GetRecordingLastPlayedPosition).
   capabilities.SetSupportsLastPlayedPosition(true);
-  capabilities.SetSupportsTimers(false);
+  capabilities.SetSupportsTimers(true);
   return PVR_ERROR_NO_ERROR;
 }
 
@@ -723,5 +771,290 @@ PVR_ERROR CPvrClient::GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRS
   times.SetPTSStart(0);
   times.SetPTSBegin(0);
   times.SetPTSEnd(recorded * kTimeBase);
+  return PVR_ERROR_NO_ERROR;
+}
+
+// ---------------------------------------------------------------------------
+// Timers
+//
+// Kodi timer types used by this add-on:
+//   1  One-time reservation of an EPG program         -> POST /api/reserves {programId}
+//   2  One-time reservation of a time range (manual)  -> POST /api/reserves {timeSpecifiedOption}
+//   3  Rule (keyword search, "record series")         -> /api/rules
+//   4  Reservation made by a rule (read-only child)   -> delete = skip, enable = unskip
+// ---------------------------------------------------------------------------
+
+namespace
+{
+constexpr unsigned int kTimerEpgOnce = 1;
+constexpr unsigned int kTimerManualOnce = 2;
+constexpr unsigned int kTimerRule = 3;
+constexpr unsigned int kTimerRuleReserve = 4;
+
+// Client indexes of rules are offset so that they never collide with reservation ids.
+constexpr unsigned int kRuleIndexBase = 0x40000000;
+} // namespace
+
+int64_t CPvrClient::ChannelIdFromUid(int uid)
+{
+  if (uid == PVR_TIMER_ANY_CHANNEL || uid <= 0)
+    return 0;
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto it = m_uidToChannelId.find(static_cast<unsigned int>(uid));
+  return it == m_uidToChannelId.end() ? 0 : it->second;
+}
+
+PVR_ERROR CPvrClient::GetTimerTypes(std::vector<kodi::addon::PVRTimerType>& types)
+{
+  {
+    kodi::addon::PVRTimerType type;
+    type.SetId(kTimerEpgOnce);
+    type.SetDescription(kodi::addon::GetLocalizedString(30300));
+    type.SetAttributes(PVR_TIMER_TYPE_REQUIRES_EPG_TAG_ON_CREATE | PVR_TIMER_TYPE_SUPPORTS_CHANNELS |
+                       PVR_TIMER_TYPE_SUPPORTS_START_TIME | PVR_TIMER_TYPE_SUPPORTS_END_TIME);
+    types.emplace_back(type);
+  }
+  {
+    kodi::addon::PVRTimerType type;
+    type.SetId(kTimerManualOnce);
+    type.SetDescription(kodi::addon::GetLocalizedString(30301));
+    type.SetAttributes(PVR_TIMER_TYPE_IS_MANUAL | PVR_TIMER_TYPE_FORBIDS_EPG_TAG_ON_CREATE |
+                       PVR_TIMER_TYPE_SUPPORTS_CHANNELS | PVR_TIMER_TYPE_SUPPORTS_START_TIME |
+                       PVR_TIMER_TYPE_SUPPORTS_END_TIME);
+    types.emplace_back(type);
+  }
+  {
+    kodi::addon::PVRTimerType type;
+    type.SetId(kTimerRule);
+    type.SetDescription(kodi::addon::GetLocalizedString(30302));
+    type.SetAttributes(PVR_TIMER_TYPE_IS_REPEATING | PVR_TIMER_TYPE_SUPPORTS_ENABLE_DISABLE |
+                       PVR_TIMER_TYPE_SUPPORTS_TITLE_EPG_MATCH |
+                       PVR_TIMER_TYPE_SUPPORTS_FULLTEXT_EPG_MATCH | PVR_TIMER_TYPE_SUPPORTS_CHANNELS |
+                       PVR_TIMER_TYPE_SUPPORTS_ANY_CHANNEL);
+    types.emplace_back(type);
+  }
+  {
+    kodi::addon::PVRTimerType type;
+    type.SetId(kTimerRuleReserve);
+    type.SetDescription(kodi::addon::GetLocalizedString(30303));
+    type.SetAttributes(PVR_TIMER_TYPE_IS_READONLY | PVR_TIMER_TYPE_FORBIDS_NEW_INSTANCES |
+                       PVR_TIMER_TYPE_SUPPORTS_READONLY_DELETE |
+                       PVR_TIMER_TYPE_SUPPORTS_ENABLE_DISABLE | PVR_TIMER_TYPE_SUPPORTS_CHANNELS |
+                       PVR_TIMER_TYPE_SUPPORTS_START_TIME | PVR_TIMER_TYPE_SUPPORTS_END_TIME);
+    types.emplace_back(type);
+  }
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetTimersAmount(int& amount)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  amount = static_cast<int>(m_reserves.size() + m_rules.size());
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetTimers(kodi::addon::PVRTimersResultSet& results)
+{
+  auto reserves = m_api.GetReserves();
+  auto rules = m_api.GetRules();
+  if (!reserves || !rules)
+    return PVR_ERROR_SERVER_ERROR;
+
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_reserves = std::move(*reserves);
+  m_rules = std::move(*rules);
+  const time_t now = std::time(nullptr);
+
+  for (const auto& rule : m_rules)
+  {
+    kodi::addon::PVRTimer timer;
+    timer.SetClientIndex(kRuleIndexBase + static_cast<unsigned int>(rule.id));
+    timer.SetParentClientIndex(PVR_TIMER_NO_PARENT);
+    timer.SetTimerType(kTimerRule);
+    timer.SetTitle(rule.keyword.empty() ? "EPGStation rule #" + std::to_string(rule.id)
+                                        : rule.keyword);
+    timer.SetEPGSearchString(rule.keyword);
+    timer.SetFullTextEpgSearch(rule.fullText);
+    timer.SetClientChannelUid(rule.channelIds.size() == 1
+                                  ? static_cast<int>(ToUniqueId(rule.channelIds.front()))
+                                  : PVR_TIMER_ANY_CHANNEL);
+    timer.SetStartAnyTime(true);
+    timer.SetEndAnyTime(true);
+    timer.SetState(rule.enable ? PVR_TIMER_STATE_SCHEDULED : PVR_TIMER_STATE_DISABLED);
+    results.Add(timer);
+  }
+
+  for (const auto& r : m_reserves)
+  {
+    kodi::addon::PVRTimer timer;
+    timer.SetClientIndex(static_cast<unsigned int>(r.id));
+    if (r.ruleId != 0)
+    {
+      timer.SetTimerType(kTimerRuleReserve);
+      timer.SetParentClientIndex(kRuleIndexBase + static_cast<unsigned int>(r.ruleId));
+    }
+    else
+    {
+      timer.SetTimerType(r.isTimeSpecified ? kTimerManualOnce : kTimerEpgOnce);
+      timer.SetParentClientIndex(PVR_TIMER_NO_PARENT);
+    }
+    timer.SetClientChannelUid(static_cast<int>(ToUniqueId(r.channelId)));
+    timer.SetTitle(r.name);
+    timer.SetSummary(r.description);
+    timer.SetStartTime(r.startTime);
+    timer.SetEndTime(r.endTime);
+    if (r.programId != 0)
+      timer.SetEPGUid(static_cast<unsigned int>(r.programId % 100000));
+    if (r.genre1 >= 0)
+    {
+      const auto genre = GenreFromContentNibble(r.genre1, r.subGenre1);
+      timer.SetGenreType(genre.type);
+      timer.SetGenreSubType(genre.subType);
+    }
+
+    if (r.isSkip)
+      timer.SetState(PVR_TIMER_STATE_DISABLED);
+    else if (r.isConflict)
+      timer.SetState(PVR_TIMER_STATE_CONFLICT_NOK);
+    else if (r.startTime <= now && now < r.endTime)
+      timer.SetState(PVR_TIMER_STATE_RECORDING);
+    else if (r.endTime <= now)
+      timer.SetState(PVR_TIMER_STATE_COMPLETED);
+    else
+      timer.SetState(PVR_TIMER_STATE_SCHEDULED);
+    results.Add(timer);
+  }
+
+  kodi::Log(ADDON_LOG_INFO, "Loaded %zu reservations and %zu rules", m_reserves.size(),
+            m_rules.size());
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::AddTimer(const kodi::addon::PVRTimer& timer)
+{
+  const int64_t channelId = ChannelIdFromUid(timer.GetClientChannelUid());
+  bool ok = false;
+
+  switch (timer.GetTimerType())
+  {
+    case kTimerEpgOnce:
+    {
+      if (channelId == 0 || timer.GetEPGUid() == PVR_TIMER_NO_EPG_UID)
+        return PVR_ERROR_INVALID_PARAMETERS;
+      // Program id = channel id * 10^5 + event id (see GetEPGForChannel).
+      const int64_t programId = channelId * 100000 + static_cast<int64_t>(timer.GetEPGUid());
+      ok = m_api.AddReserve(programId).has_value();
+      break;
+    }
+    case kTimerManualOnce:
+    {
+      if (channelId == 0 || timer.GetEndTime() <= timer.GetStartTime())
+        return PVR_ERROR_INVALID_PARAMETERS;
+      ok = m_api.AddTimeReserve(timer.GetTitle(), channelId, timer.GetStartTime(),
+                                timer.GetEndTime())
+               .has_value();
+      break;
+    }
+    case kTimerRule:
+    {
+      std::string keyword = timer.GetEPGSearchString();
+      // "Record series" from the guide passes the program title: drop the
+      // per-episode parts so that the rule also matches the next episodes.
+      if (keyword.empty() || keyword == timer.GetTitle())
+        keyword = CleanSeriesTitle(timer.GetTitle());
+      if (keyword.empty())
+        return PVR_ERROR_INVALID_PARAMETERS;
+      ok = m_api
+               .AddRule(keyword, channelId, timer.GetFullTextEpgSearch(),
+                        timer.GetState() != PVR_TIMER_STATE_DISABLED)
+               .has_value();
+      break;
+    }
+    default:
+      return PVR_ERROR_NOT_IMPLEMENTED;
+  }
+
+  if (!ok)
+    return PVR_ERROR_SERVER_ERROR;
+  TriggerTimerUpdate();
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::DeleteTimer(const kodi::addon::PVRTimer& timer, bool forceDelete)
+{
+  bool ok = false;
+  if (timer.GetTimerType() == kTimerRule)
+    ok = m_api.DeleteRule(static_cast<int64_t>(timer.GetClientIndex() - kRuleIndexBase));
+  else
+    ok = m_api.DeleteReserve(static_cast<int64_t>(timer.GetClientIndex())); // rule child: skip
+
+  if (!ok)
+    return PVR_ERROR_SERVER_ERROR;
+  TriggerTimerUpdate();
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::UpdateTimer(const kodi::addon::PVRTimer& timer)
+{
+  bool ok = true;
+  switch (timer.GetTimerType())
+  {
+    case kTimerRule:
+    {
+      const int64_t ruleId = static_cast<int64_t>(timer.GetClientIndex() - kRuleIndexBase);
+      std::optional<Rule> current;
+      {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        for (const auto& rule : m_rules)
+          if (rule.id == ruleId)
+            current = rule;
+      }
+      if (!current)
+        return PVR_ERROR_INVALID_PARAMETERS;
+
+      const int64_t channelId = ChannelIdFromUid(timer.GetClientChannelUid());
+      const int64_t currentChannel = current->channelIds.size() == 1 ? current->channelIds.front() : 0;
+      if (timer.GetEPGSearchString() != current->keyword ||
+          timer.GetFullTextEpgSearch() != current->fullText || channelId != currentChannel)
+      {
+        ok = m_api.UpdateRuleSearch(ruleId, timer.GetEPGSearchString(), channelId,
+                                    timer.GetFullTextEpgSearch());
+      }
+      const bool enable = timer.GetState() != PVR_TIMER_STATE_DISABLED;
+      if (ok && enable != current->enable)
+        ok = m_api.SetRuleEnabled(ruleId, enable);
+      break;
+    }
+    case kTimerRuleReserve:
+    {
+      const int64_t reserveId = static_cast<int64_t>(timer.GetClientIndex());
+      bool isSkip = false;
+      {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        for (const auto& r : m_reserves)
+          if (r.id == reserveId)
+            isSkip = r.isSkip;
+      }
+      const bool disable = timer.GetState() == PVR_TIMER_STATE_DISABLED;
+      if (disable && !isSkip)
+        ok = m_api.DeleteReserve(reserveId); // skip
+      else if (!disable && isSkip)
+        ok = m_api.UnskipReserve(reserveId);
+      break;
+    }
+    default:
+      // One-time reservations cannot be edited; delete and create a new one.
+      return PVR_ERROR_NOT_IMPLEMENTED;
+  }
+
+  if (!ok)
+    return PVR_ERROR_SERVER_ERROR;
+  TriggerTimerUpdate();
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::IsEPGTagRecordable(const kodi::addon::PVREPGTag& tag, bool& isRecordable)
+{
+  isRecordable = tag.GetEndTime() > std::time(nullptr);
   return PVR_ERROR_NO_ERROR;
 }

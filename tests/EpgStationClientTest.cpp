@@ -10,6 +10,7 @@
 
 #include "../src/EpgStationClient.h"
 #include "../src/Genre.h"
+#include "../src/TitleUtil.h"
 #include "../src/TsPcr.h"
 
 #include <cstdlib>
@@ -96,7 +97,7 @@ void TestGetProgramsRequest()
 {
   std::string requested;
   EpgStationClient client("http://host:8888/#/",
-                          [&](const std::string&, const std::string& url) -> std::optional<std::string>
+                          [&](const std::string&, const std::string& url, const std::string&) -> std::optional<std::string>
                           {
                             requested = url;
                             return std::string("[]");
@@ -141,7 +142,7 @@ void TestRecordingsPaging()
 {
   std::vector<std::string> urls;
   EpgStationClient client("http://host:8888",
-                          [&](const std::string& method, const std::string& url)
+                          [&](const std::string& method, const std::string& url, const std::string&)
                               -> std::optional<std::string>
                           {
                             urls.push_back(method + " " + url);
@@ -235,6 +236,63 @@ void TestPcr()
   EXPECT(ts::Seconds(ts::kPcrWrap - uint64_t{27000000} * 5, uint64_t{27000000} * 5) > 9.99);
 }
 
+void TestReservesAndRules()
+{
+  const auto reserves = EpgStationClient::ParseReserves(R"({"reserves":[
+    {"id":10,"isSkip":false,"isConflict":true,"isOverlap":false,"allowEndLack":false,
+     "isTimeSpecified":false,"isDeleteOriginalAfterEncode":false,"programId":327360102412345,
+     "channelId":3273601024,"startAt":1765000000000,"endAt":1765003600000,"name":"A"},
+    {"id":11,"ruleId":3,"isSkip":true,"isConflict":false,"isOverlap":false,"allowEndLack":false,
+     "isTimeSpecified":false,"isDeleteOriginalAfterEncode":false,
+     "channelId":400101,"startAt":1765000000000,"endAt":1765003600000,"name":"B"}
+  ],"total":2})");
+  EXPECT(reserves.has_value() && reserves->first.size() == 2);
+  EXPECT(reserves->first[0].isConflict && reserves->first[0].ruleId == 0);
+  EXPECT(reserves->first[1].ruleId == 3 && reserves->first[1].isSkip);
+
+  const auto rules = EpgStationClient::ParseRules(R"({"rules":[
+    {"id":3,"reservesCnt":4,"isTimeSpecification":false,
+     "searchOption":{"keyword":"ニュース","name":true,"description":true,"channelIds":[400101]},
+     "reserveOption":{"enable":false,"allowEndLack":false,"avoidDuplicate":false}}
+  ],"total":1})");
+  EXPECT(rules.has_value() && rules->first.size() == 1);
+  const auto& rule = rules->first[0];
+  EXPECT(rule.keyword == "ニュース" && !rule.enable && rule.fullText && rule.reservesCount == 4);
+  EXPECT(rule.channelIds.size() == 1 && rule.channelIds[0] == 400101);
+
+  const std::string body = EpgStationClient::BuildRuleBody("アニメ", 0, false, true);
+  EXPECT(body.find(R"("keyword":"アニメ")") != std::string::npos);
+  EXPECT(body.find(R"("GR":true)") != std::string::npos);
+  EXPECT(body.find("channelIds") == std::string::npos);
+
+  // Patching keeps unrelated options (genres, save options) and drops id / reservesCnt.
+  const auto patched = EpgStationClient::PatchRuleSearch(
+      R"({"id":3,"reservesCnt":4,"isTimeSpecification":false,
+          "searchOption":{"keyword":"old","GR":true,"BS":true,"genres":[{"genre":7}]},
+          "reserveOption":{"enable":true,"allowEndLack":false,"avoidDuplicate":false},
+          "saveOption":{"directory":"anime"}})",
+      "new", 400101, true);
+  EXPECT(patched.has_value());
+  EXPECT(patched->find(R"("id")") == std::string::npos);
+  EXPECT(patched->find("reservesCnt") == std::string::npos);
+  EXPECT(patched->find(R"("keyword":"new")") != std::string::npos);
+  EXPECT(patched->find(R"("channelIds":[400101])") != std::string::npos);
+  EXPECT(patched->find(R"("GR")") == std::string::npos);
+  EXPECT(patched->find(R"("genres")") != std::string::npos);
+  EXPECT(patched->find(R"("directory":"anime")") != std::string::npos);
+}
+
+void TestCleanSeriesTitle()
+{
+  EXPECT(CleanSeriesTitle("アニメ　ぼくらの日常 #12「再会」[字]") == "アニメ　ぼくらの日常");
+  EXPECT(CleanSeriesTitle("[初]連続ドラマW 恩田陸 ユージニア #3[字]") == "連続ドラマW 恩田陸 ユージニア");
+  EXPECT(CleanSeriesTitle("名探偵プリキュア! #44 ショー・マスト・ゴー・オン![デ][字]") == "名探偵プリキュア!");
+  EXPECT(CleanSeriesTitle("大河ドラマ　豊臣兄弟!　第48回「天下統一」") == "大河ドラマ　豊臣兄弟!");
+  EXPECT(CleanSeriesTitle("シネマ「碁盤斬り」<レターボックスサイズ>[字]") == "シネマ「碁盤斬り」");
+  EXPECT(CleanSeriesTitle("ニュース") == "ニュース");
+  EXPECT(CleanSeriesTitle("[字]") == "[字]"); // never returns an empty keyword
+}
+
 void TestGenre()
 {
   const auto news = GenreFromContentNibble(0x00, 0x01);
@@ -256,6 +314,8 @@ int main()
   TestRecordingsPaging();
   TestParseStorages();
   TestPcr();
+  TestReservesAndRules();
+  TestCleanSeriesTitle();
   TestGenre();
 
   if (g_failures == 0)

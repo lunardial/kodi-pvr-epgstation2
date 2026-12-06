@@ -88,3 +88,19 @@ msgctxt "#30202"
 msgid "Failed to load channels from EPGStation"
 msgstr "EPGStation からチャンネル一覧を取得できませんでした"
 
+msgctxt "#30300"
+msgid "One-time (from guide)"
+msgstr "単発予約（番組表から）"
+
+msgctxt "#30301"
+msgid "One-time (manual time)"
+msgstr "時刻指定予約"
+
+msgctxt "#30302"
+msgid "Rule (keyword)"
+msgstr "ルール予約（キーワード）"
+
+msgctxt "#30303"
+msgid "Reserved by rule"
+msgstr "ルールによる予約"
+

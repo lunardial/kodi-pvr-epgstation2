@@ -70,6 +70,15 @@ public:
       const kodi::addon::PVRRecording& recording,
       std::vector<kodi::addon::PVRStreamProperty>& properties) override;
 
+  // Timers (reservations and rules)
+  PVR_ERROR GetTimerTypes(std::vector<kodi::addon::PVRTimerType>& types) override;
+  PVR_ERROR GetTimersAmount(int& amount) override;
+  PVR_ERROR GetTimers(kodi::addon::PVRTimersResultSet& results) override;
+  PVR_ERROR AddTimer(const kodi::addon::PVRTimer& timer) override;
+  PVR_ERROR DeleteTimer(const kodi::addon::PVRTimer& timer, bool forceDelete) override;
+  PVR_ERROR UpdateTimer(const kodi::addon::PVRTimer& timer) override;
+  PVR_ERROR IsEPGTagRecordable(const kodi::addon::PVREPGTag& tag, bool& isRecordable) override;
+
   // Chasing playback of recordings that are still being written
   bool OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId) override;
   void CloseRecordedStream(int64_t streamId) override;
@@ -83,7 +92,9 @@ public:
   PVR_ERROR GetStreamTimes(kodi::addon::PVRStreamTimes& times) override;
 
 private:
-  static std::optional<std::string> HttpRequest(const std::string& method, const std::string& url);
+  static std::optional<std::string> HttpRequest(const std::string& method,
+                                                const std::string& url,
+                                                const std::string& jsonBody);
   const epgstation2::Recording* FindRecording(const std::string& recordingId) const;
   std::string ChannelName(int64_t channelId) const;
   void StartUpdateThread();
@@ -109,6 +120,9 @@ private:
   std::vector<epgstation2::Channel> m_channels;
   std::map<unsigned int, int64_t> m_uidToChannelId;
   std::vector<epgstation2::Recording> m_recordings;
+  std::vector<epgstation2::Reserve> m_reserves;
+  std::vector<epgstation2::Rule> m_rules;
+  int64_t ChannelIdFromUid(int uid);
   epgstation2::RecordedStream m_recordedStream;
   std::atomic<int64_t> m_recordedStreamId{0};
   std::atomic<time_t> m_recordedStreamStart{0};
