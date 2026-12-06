@@ -10,6 +10,7 @@ include_directories(${KODI_INCLUDE_DIR}/.. # same include layout as the official
 
 set(EPGSTATION2_SOURCES src/Addon.cpp
                         src/EpgStationClient.cpp
+                    src/LiveStream.cpp
                         src/PositionStore.cpp
                         src/PvrClient.cpp
                         src/RecordedStream.cpp)
@@ -17,6 +18,7 @@ set(EPGSTATION2_SOURCES src/Addon.cpp
 set(EPGSTATION2_HEADERS src/Addon.h
                         src/EpgStationClient.h
                         src/Genre.h
+                    src/LiveStream.h
                         src/PositionStore.h
                         src/PvrClient.h
                         src/RecordedStream.h

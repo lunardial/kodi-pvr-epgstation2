@@ -470,13 +470,12 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
     channelId = it->second;
   }
 
-  // Mirakurun answers within a fraction of a second, while EPGStation's live stream
-  // takes several seconds to start, so use it directly when it is configured.
-  const std::string url =
-      m_settings.mirakurunUrl.find_first_not_of(" \t") != std::string::npos
-          ? EpgStationClient::MirakurunStreamUrl(m_settings.mirakurunUrl, channelId)
-          : m_api.LiveStreamUrl(channelId, m_settings.liveStreamMode);
-  properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL, url);
+  // With Mirakurun the add-on reads the stream itself (see OpenLiveStream) so that it
+  // can pre-buffer; EPGStation's own stream starts with enough data already.
+  if (UseMirakurun())
+    return PVR_ERROR_NOT_IMPLEMENTED;
+  properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL,
+                          m_api.LiveStreamUrl(channelId, m_settings.liveStreamMode));
   properties.emplace_back(PVR_STREAM_PROPERTY_MIMETYPE, "video/mp2t");
   properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, "true");
   return PVR_ERROR_NO_ERROR;
@@ -754,6 +753,38 @@ PVR_ERROR CPvrClient::GetRecordingLastPlayedPosition(const kodi::addon::PVRRecor
   }
   position = m_positions.Get(recording.GetRecordingId());
   return PVR_ERROR_NO_ERROR;
+}
+
+bool CPvrClient::UseMirakurun() const
+{
+  return m_settings.mirakurunUrl.find_first_not_of(" \t") != std::string::npos;
+}
+
+bool CPvrClient::OpenLiveStream(const kodi::addon::PVRChannel& channel)
+{
+  int64_t channelId = 0;
+  {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    const auto it = m_uidToChannelId.find(channel.GetUniqueId());
+    if (it == m_uidToChannelId.end())
+      return false;
+    channelId = it->second;
+  }
+  // Mirakurun starts a channel within a second; one more second of buffer keeps
+  // Kodi from stalling right after the start.
+  constexpr double kPrebufferSeconds = 1.0;
+  return m_liveStream.Open(EpgStationClient::MirakurunStreamUrl(m_settings.mirakurunUrl, channelId),
+                           kPrebufferSeconds);
+}
+
+void CPvrClient::CloseLiveStream()
+{
+  m_liveStream.Close();
+}
+
+int CPvrClient::ReadLiveStream(unsigned char* buffer, unsigned int size)
+{
+  return m_liveStream.Read(buffer, size);
 }
 
 bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId)

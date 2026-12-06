@@ -9,6 +9,7 @@
 
 #include "EpgStationClient.h"
 #include "PositionStore.h"
+#include "LiveStream.h"
 #include "RecordedStream.h"
 #include "Settings.h"
 
@@ -81,6 +82,12 @@ public:
   PVR_ERROR IsEPGTagRecordable(const kodi::addon::PVREPGTag& tag, bool& isRecordable) override;
 
   // Chasing playback of recordings that are still being written
+  bool OpenLiveStream(const kodi::addon::PVRChannel& channel) override;
+  void CloseLiveStream() override;
+  int ReadLiveStream(unsigned char* buffer, unsigned int size) override;
+  int64_t SeekLiveStream(int64_t position, int whence) override { return -1; }
+  int64_t LengthLiveStream() override { return -1; }
+  bool IsRealTimeStream() override { return m_liveStream.IsOpen(); }
   bool OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId) override;
   void CloseRecordedStream(int64_t streamId) override;
   int ReadRecordedStream(int64_t streamId, unsigned char* buffer, unsigned int size) override;
@@ -105,6 +112,7 @@ private:
   int64_t EstimateRecordedSeconds(int64_t recordedId, time_t start, time_t end) const;
   int LiveEdgePosition(const epgstation2::Recording& recording) const;
   void UpdateLoop();
+  bool UseMirakurun() const;
   // EPGStation creates rule reservations in the background, so poll the timers a few
   // more times shortly after a change.
   void ScheduleTimerFollowUp();
@@ -145,6 +153,8 @@ private:
   };
   mutable std::mutex m_growthMutex;
   std::map<int64_t, SizeGrowth> m_growth;
+
+  epgstation2::LiveStream m_liveStream;
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;

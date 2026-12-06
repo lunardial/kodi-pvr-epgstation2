@@ -1,3 +1,7 @@
+v0.4.1
+- Live TV via Mirakurun: the add-on now reads the stream itself and buffers about one
+  second before playback starts, which removes the stall a few seconds after switching
+
 v0.4.0
 - Live TV: optional Mirakurun URL setting. When set, live TV is received directly
   from Mirakurun, which makes channel switching much faster (EPGStation is still used
