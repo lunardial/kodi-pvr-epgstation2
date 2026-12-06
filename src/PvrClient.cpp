@@ -470,8 +470,13 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
     channelId = it->second;
   }
 
-  properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL,
-                          m_api.LiveStreamUrl(channelId, m_settings.liveStreamMode));
+  // Mirakurun answers within a fraction of a second, while EPGStation's live stream
+  // takes several seconds to start, so use it directly when it is configured.
+  const std::string url =
+      m_settings.mirakurunUrl.find_first_not_of(" \t") != std::string::npos
+          ? EpgStationClient::MirakurunStreamUrl(m_settings.mirakurunUrl, channelId)
+          : m_api.LiveStreamUrl(channelId, m_settings.liveStreamMode);
+  properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL, url);
   properties.emplace_back(PVR_STREAM_PROPERTY_MIMETYPE, "video/mp2t");
   properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, "true");
   return PVR_ERROR_NO_ERROR;

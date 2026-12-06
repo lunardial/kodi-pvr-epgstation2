@@ -451,6 +451,12 @@ std::string EpgStationClient::ChannelLogoUrl(int64_t channelId) const
   return m_baseUrl + "/api/channels/" + std::to_string(channelId) + "/logo";
 }
 
+std::string EpgStationClient::MirakurunStreamUrl(const std::string& mirakurunUrl, int64_t channelId)
+{
+  return NormalizeBaseUrl(mirakurunUrl) + "/api/services/" + std::to_string(channelId) +
+         "/stream?decode=1";
+}
+
 std::string EpgStationClient::LiveStreamUrl(int64_t channelId, int mode) const
 {
   return m_baseUrl + "/api/streams/live/" + std::to_string(channelId) +

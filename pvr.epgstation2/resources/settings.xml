@@ -43,6 +43,14 @@
           </constraints>
           <control type="spinner" format="integer" />
         </setting>
+        <setting id="mirakurun_url" type="string" label="30013" help="30014">
+          <level>0</level>
+          <default></default>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string" />
+        </setting>
       </group>
     </category>
   </section>

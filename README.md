@@ -11,7 +11,7 @@ It is not part of the EPGStation project itself, so please report any issues in 
 
 - [x] Channels (grouped by Terrestrial / BS / CS) and channel logos
 - [x] EPG with genres
-- [x] Live TV (M2TS stream from EPGStation)
+- [x] Live TV (M2TS stream from EPGStation, or directly from Mirakurun for fast channel switching)
 - [x] Recordings (list, playback, delete) and disk usage
 - [x] Chasing playback of recordings in progress
 - [x] Timers: one-time reservations (from the guide or by time) and rules (keyword based)
@@ -24,6 +24,7 @@ It is not part of the EPGStation project itself, so please report any issues in 
 | Prefer encoded files | Play the encoded file instead of the original TS when both exist |
 | Hide sub channels | Hide terrestrial sub channels and 1seg services (on by default) |
 | Live stream mode | Index of the M2TS live stream entry in EPGStation's `config.yml` (0 = first entry) |
+| Mirakurun URL | Optional. If your EPGStation uses Mirakurun, set its URL (e.g. `http://192.168.1.10:40772`) to receive live TV directly from it. Channel switching becomes much faster. Leave empty to use EPGStation only |
 
 ## Requirements
 

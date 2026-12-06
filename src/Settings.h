@@ -18,6 +18,7 @@ struct Settings
 {
   std::string serverUrl;
   int liveStreamMode = 0;
+  std::string mirakurunUrl; // empty: live TV through EPGStation
   bool hideSubChannels = true;
   bool preferEncoded = false;
 
@@ -26,6 +27,7 @@ struct Settings
     Settings s;
     s.serverUrl = kodi::addon::GetSettingString("server_url", "http://127.0.0.1:8888");
     s.liveStreamMode = kodi::addon::GetSettingInt("live_stream_mode", 0);
+    s.mirakurunUrl = kodi::addon::GetSettingString("mirakurun_url", "");
     s.hideSubChannels = kodi::addon::GetSettingBoolean("hide_sub_channels", true);
     s.preferEncoded = kodi::addon::GetSettingBoolean("prefer_encoded", false);
     return s;

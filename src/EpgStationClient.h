@@ -167,6 +167,8 @@ public:
 
   std::string ChannelLogoUrl(int64_t channelId) const;
   std::string LiveStreamUrl(int64_t channelId, int mode) const;
+  // Direct Mirakurun service stream. EPGStation channel ids are Mirakurun service ids.
+  static std::string MirakurunStreamUrl(const std::string& mirakurunUrl, int64_t channelId);
   std::string VideoFileUrl(int64_t videoFileId) const;
   std::string ThumbnailUrl(int64_t thumbnailId) const;
 

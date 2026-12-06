@@ -41,6 +41,8 @@ void TestNormalizeBaseUrl()
          "http://192.168.50.50:8888");
   EXPECT(EpgStationClient::NormalizeBaseUrl(" http://host:8888/ ") == "http://host:8888");
   EXPECT(EpgStationClient::NormalizeBaseUrl("host:8888") == "http://host:8888");
+  EXPECT(EpgStationClient::MirakurunStreamUrl("http://192.168.50.50:40772/", 3219335848) ==
+         "http://192.168.50.50:40772/api/services/3219335848/stream?decode=1");
   EXPECT(EpgStationClient::NormalizeBaseUrl("https://host/epg/") == "https://host/epg");
 }
 

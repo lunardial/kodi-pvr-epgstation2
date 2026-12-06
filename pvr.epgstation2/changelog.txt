@@ -1,3 +1,8 @@
+v0.4.0
+- Live TV: optional Mirakurun URL setting. When set, live TV is received directly
+  from Mirakurun, which makes channel switching much faster (EPGStation is still used
+  for the guide, recordings and timers)
+
 v0.3.3
 - Timers: after adding, changing or deleting a timer, refresh the list again a few
   times over the next ~25 s so reservations that EPGStation creates for a new rule show up
