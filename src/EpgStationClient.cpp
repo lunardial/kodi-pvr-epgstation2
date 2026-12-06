@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 #include <nlohmann/json.hpp>
 
@@ -46,9 +47,14 @@ std::optional<json> ParseJson(const std::string& body)
 
 } // namespace
 
-EpgStationClient::EpgStationClient(const std::string& serverUrl, HttpGet httpGet)
-  : m_baseUrl(NormalizeBaseUrl(serverUrl)), m_httpGet(std::move(httpGet))
+EpgStationClient::EpgStationClient(const std::string& serverUrl, HttpRequest httpRequest)
+  : m_baseUrl(NormalizeBaseUrl(serverUrl)), m_httpRequest(std::move(httpRequest))
 {
+}
+
+std::optional<std::string> EpgStationClient::Get(const std::string& url) const
+{
+  return m_httpRequest("GET", url);
 }
 
 std::string EpgStationClient::NormalizeBaseUrl(const std::string& url)
@@ -75,7 +81,7 @@ std::string EpgStationClient::NormalizeBaseUrl(const std::string& url)
 
 std::optional<std::string> EpgStationClient::GetVersion() const
 {
-  const auto body = m_httpGet(m_baseUrl + "/api/version");
+  const auto body = Get(m_baseUrl + "/api/version");
   if (!body)
     return std::nullopt;
   return ParseVersion(*body);
@@ -83,7 +89,7 @@ std::optional<std::string> EpgStationClient::GetVersion() const
 
 std::optional<std::vector<Channel>> EpgStationClient::GetChannels() const
 {
-  const auto body = m_httpGet(m_baseUrl + "/api/channels");
+  const auto body = Get(m_baseUrl + "/api/channels");
   if (!body)
     return std::nullopt;
   return ParseChannels(*body);
@@ -104,7 +110,7 @@ std::optional<std::vector<Program>> EpgStationClient::GetPrograms(int64_t channe
                           "?startAt=" + std::to_string(static_cast<int64_t>(from) * 1000) +
                           "&days=" + std::to_string(days) + "&isHalfWidth=true";
 
-  const auto body = m_httpGet(url);
+  const auto body = Get(url);
   if (!body)
     return std::nullopt;
 
@@ -117,6 +123,71 @@ std::optional<std::vector<Program>> EpgStationClient::GetPrograms(int64_t channe
                                  { return p.endTime <= start || p.startTime >= end; }),
                   programs->end());
   return programs;
+}
+
+std::optional<std::vector<Recording>> EpgStationClient::GetRecordings() const
+{
+  constexpr int kPageSize = 100;
+  std::vector<Recording> all;
+  for (int offset = 0;; offset += kPageSize)
+  {
+    const auto body = Get(m_baseUrl + "/api/recorded?isHalfWidth=true&offset=" +
+                          std::to_string(offset) + "&limit=" + std::to_string(kPageSize));
+    if (!body)
+      return std::nullopt;
+    auto page = ParseRecordings(*body);
+    if (!page)
+      return std::nullopt;
+
+    const bool lastPage = page->first.size() < static_cast<size_t>(kPageSize) ||
+                          offset + kPageSize >= page->second;
+    std::move(page->first.begin(), page->first.end(), std::back_inserter(all));
+    if (lastPage)
+      break;
+  }
+  return all;
+}
+
+bool EpgStationClient::DeleteRecording(int64_t recordedId) const
+{
+  return m_httpRequest("DELETE", m_baseUrl + "/api/recorded/" + std::to_string(recordedId))
+      .has_value();
+}
+
+std::optional<StorageUsage> EpgStationClient::GetStorageUsage() const
+{
+  const auto body = Get(m_baseUrl + "/api/storages");
+  if (!body)
+    return std::nullopt;
+  return ParseStorages(*body);
+}
+
+std::string EpgStationClient::VideoFileUrl(int64_t videoFileId) const
+{
+  return m_baseUrl + "/api/videos/" + std::to_string(videoFileId);
+}
+
+std::string EpgStationClient::ThumbnailUrl(int64_t thumbnailId) const
+{
+  return m_baseUrl + "/api/thumbnails/" + std::to_string(thumbnailId);
+}
+
+const VideoFile* EpgStationClient::SelectVideoFile(const Recording& recording, bool preferEncoded)
+{
+  const auto find = [&](const char* type) -> const VideoFile*
+  {
+    for (const auto& file : recording.videoFiles)
+      if (file.type == type)
+        return &file;
+    return nullptr;
+  };
+
+  const VideoFile* first = find(preferEncoded ? "encoded" : "ts");
+  if (!first)
+    first = find(preferEncoded ? "ts" : "encoded");
+  if (!first && !recording.videoFiles.empty())
+    first = &recording.videoFiles.front();
+  return first;
 }
 
 std::string EpgStationClient::ChannelLogoUrl(int64_t channelId) const
@@ -200,6 +271,84 @@ std::optional<std::vector<Program>> EpgStationClient::ParsePrograms(const std::s
     }
   }
   return programs;
+}
+
+std::optional<std::pair<std::vector<Recording>, int>> EpgStationClient::ParseRecordings(
+    const std::string& body)
+{
+  const auto doc = ParseJson(body);
+  if (!doc || !doc->is_object())
+    return std::nullopt;
+  const auto records = doc->find("records");
+  if (records == doc->end() || !records->is_array())
+    return std::nullopt;
+
+  std::vector<Recording> recordings;
+  recordings.reserve(records->size());
+  for (const auto& item : *records)
+  {
+    if (!item.is_object())
+      continue;
+    Recording r;
+    r.id = Value<int64_t>(item, "id", 0);
+    r.channelId = Value<int64_t>(item, "channelId", 0);
+    r.programId = Value<int64_t>(item, "programId", 0);
+    r.startTime = static_cast<time_t>(Value<int64_t>(item, "startAt", 0) / 1000);
+    r.endTime = static_cast<time_t>(Value<int64_t>(item, "endAt", 0) / 1000);
+    r.name = Value<std::string>(item, "name", "");
+    r.description = Value<std::string>(item, "description", "");
+    r.extended = Value<std::string>(item, "extended", "");
+    r.genre1 = Value<int>(item, "genre1", -1);
+    r.subGenre1 = Value<int>(item, "subGenre1", -1);
+    r.isRecording = Value<bool>(item, "isRecording", false);
+    r.isProtected = Value<bool>(item, "isProtected", false);
+
+    const auto thumbs = item.find("thumbnails");
+    if (thumbs != item.end() && thumbs->is_array())
+      for (const auto& t : *thumbs)
+        if (t.is_number_integer())
+          r.thumbnails.push_back(t.get<int64_t>());
+
+    const auto files = item.find("videoFiles");
+    if (files != item.end() && files->is_array())
+    {
+      for (const auto& f : *files)
+      {
+        if (!f.is_object())
+          continue;
+        VideoFile file;
+        file.id = Value<int64_t>(f, "id", 0);
+        file.name = Value<std::string>(f, "name", "");
+        file.type = Value<std::string>(f, "type", "");
+        file.size = Value<int64_t>(f, "size", 0);
+        if (file.id != 0)
+          r.videoFiles.push_back(std::move(file));
+      }
+    }
+
+    if (r.id == 0)
+      continue;
+    recordings.push_back(std::move(r));
+  }
+  return std::make_pair(std::move(recordings), Value<int>(*doc, "total", 0));
+}
+
+std::optional<StorageUsage> EpgStationClient::ParseStorages(const std::string& body)
+{
+  const auto doc = ParseJson(body);
+  if (!doc || !doc->is_object())
+    return std::nullopt;
+  const auto items = doc->find("items");
+  if (items == doc->end() || !items->is_array())
+    return std::nullopt;
+
+  StorageUsage usage;
+  for (const auto& item : *items)
+  {
+    usage.total += Value<uint64_t>(item, "total", 0);
+    usage.used += Value<uint64_t>(item, "used", 0);
+  }
+  return usage;
 }
 
 } // namespace epgstation2

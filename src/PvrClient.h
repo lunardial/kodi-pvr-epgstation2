@@ -10,9 +10,12 @@
 #include "EpgStationClient.h"
 #include "Settings.h"
 
+#include <atomic>
+#include <condition_variable>
 #include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <kodi/addon-instance/PVR.h>
@@ -21,7 +24,7 @@ class ATTR_DLL_LOCAL CPvrClient : public kodi::addon::CInstancePVRClient
 {
 public:
   explicit CPvrClient(const kodi::addon::IInstanceInfo& instance);
-  ~CPvrClient() override = default;
+  ~CPvrClient() override;
 
   // Connects to EPGStation and loads the channel list. Never throws.
   void Connect();
@@ -32,6 +35,7 @@ public:
   PVR_ERROR GetBackendVersion(std::string& version) override;
   PVR_ERROR GetBackendHostname(std::string& hostname) override;
   PVR_ERROR GetConnectionString(std::string& connection) override;
+  PVR_ERROR GetDriveSpace(uint64_t& total, uint64_t& used) override;
 
   // Channels
   PVR_ERROR GetChannelsAmount(int& amount) override;
@@ -51,8 +55,21 @@ public:
                              time_t end,
                              kodi::addon::PVREPGTagsResultSet& results) override;
 
+  // Recordings
+  PVR_ERROR GetRecordingsAmount(bool deleted, int& amount) override;
+  PVR_ERROR GetRecordings(bool deleted, kodi::addon::PVRRecordingsResultSet& results) override;
+  PVR_ERROR DeleteRecording(const kodi::addon::PVRRecording& recording) override;
+  PVR_ERROR GetRecordingSize(const kodi::addon::PVRRecording& recording, int64_t& size) override;
+  PVR_ERROR GetRecordingStreamProperties(
+      const kodi::addon::PVRRecording& recording,
+      std::vector<kodi::addon::PVRStreamProperty>& properties) override;
+
 private:
-  static std::optional<std::string> HttpGet(const std::string& url);
+  static std::optional<std::string> HttpRequest(const std::string& method, const std::string& url);
+  const epgstation2::Recording* FindRecording(const std::string& recordingId) const;
+  std::string ChannelName(int64_t channelId) const;
+  void StartUpdateThread();
+  void UpdateLoop();
   static unsigned int ToUniqueId(int64_t channelId);
   static int ChannelNumber(const epgstation2::Channel& channel);
   static bool IsRadio(const epgstation2::Channel& channel);
@@ -68,4 +85,10 @@ private:
   std::string m_backendVersion;
   std::vector<epgstation2::Channel> m_channels;
   std::map<unsigned int, int64_t> m_uidToChannelId;
+  std::vector<epgstation2::Recording> m_recordings;
+
+  std::thread m_updateThread;
+  std::mutex m_updateMutex;
+  std::condition_variable m_updateCondition;
+  std::atomic<bool> m_stopUpdate{false};
 };

@@ -10,6 +10,7 @@
 #include "Genre.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <set>
 
@@ -24,16 +25,36 @@ constexpr const char* kGroupOrder[] = {"GR", "BS", "CS", "SKY"};
 } // namespace
 
 CPvrClient::CPvrClient(const kodi::addon::IInstanceInfo& instance)
-  : CInstancePVRClient(instance), m_settings(Settings::Load()), m_api(m_settings.serverUrl, &HttpGet)
+  : CInstancePVRClient(instance), m_settings(Settings::Load()), m_api(m_settings.serverUrl, &HttpRequest)
 {
 }
 
-std::optional<std::string> CPvrClient::HttpGet(const std::string& url)
+CPvrClient::~CPvrClient()
+{
+  m_stopUpdate = true;
+  m_updateCondition.notify_all();
+  if (m_updateThread.joinable())
+    m_updateThread.join();
+}
+
+std::optional<std::string> CPvrClient::HttpRequest(const std::string& method,
+                                                   const std::string& url)
 {
   kodi::vfs::CFile file;
-  if (!file.OpenFile(url, ADDON_READ_NO_CACHE))
+  bool opened = false;
+  if (method == "GET")
   {
-    kodi::Log(ADDON_LOG_ERROR, "Failed to open %s", url.c_str());
+    opened = file.OpenFile(url, ADDON_READ_NO_CACHE);
+  }
+  else if (file.CURLCreate(url))
+  {
+    file.CURLAddOption(ADDON_CURL_OPTION_PROTOCOL, "customrequest", method);
+    opened = file.CURLOpen(ADDON_READ_NO_CACHE);
+  }
+
+  if (!opened)
+  {
+    kodi::Log(ADDON_LOG_ERROR, "%s %s failed", method.c_str(), url.c_str());
     return std::nullopt;
   }
 
@@ -91,6 +112,26 @@ void CPvrClient::Connect()
     m_connected = true;
   }
   ConnectionStateChange(m_api.BaseUrl(), PVR_CONNECTION_STATE_CONNECTED, "");
+  StartUpdateThread();
+}
+
+void CPvrClient::StartUpdateThread()
+{
+  m_updateThread = std::thread([this] { UpdateLoop(); });
+}
+
+void CPvrClient::UpdateLoop()
+{
+  // EPGStation has no push notifications, so ask Kodi to refresh periodically.
+  constexpr auto kInterval = std::chrono::minutes(5);
+  while (!m_stopUpdate)
+  {
+    std::unique_lock<std::mutex> lock(m_updateMutex);
+    if (m_updateCondition.wait_for(lock, kInterval, [this] { return m_stopUpdate.load(); }))
+      break;
+    lock.unlock();
+    TriggerRecordingUpdate();
+  }
 }
 
 bool CPvrClient::LoadChannels()
@@ -177,7 +218,9 @@ PVR_ERROR CPvrClient::GetCapabilities(kodi::addon::PVRCapabilities& capabilities
   capabilities.SetSupportsTV(true);
   capabilities.SetSupportsRadio(true);
   capabilities.SetSupportsChannelGroups(true);
-  capabilities.SetSupportsRecordings(false);
+  capabilities.SetSupportsRecordings(true);
+  capabilities.SetSupportsRecordingsDelete(true);
+  capabilities.SetSupportsRecordingSize(true);
   capabilities.SetSupportsTimers(false);
   return PVR_ERROR_NO_ERROR;
 }
@@ -204,6 +247,16 @@ PVR_ERROR CPvrClient::GetBackendHostname(std::string& hostname)
 PVR_ERROR CPvrClient::GetConnectionString(std::string& connection)
 {
   connection = m_api.BaseUrl();
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetDriveSpace(uint64_t& total, uint64_t& used)
+{
+  const auto usage = m_api.GetStorageUsage();
+  if (!usage)
+    return PVR_ERROR_SERVER_ERROR;
+  total = usage->total / 1024; // Kodi expects KiB
+  used = usage->used / 1024;
   return PVR_ERROR_NO_ERROR;
 }
 
@@ -353,5 +406,135 @@ PVR_ERROR CPvrClient::GetEPGForChannel(int channelUid,
     tag.SetFlags(EPG_TAG_FLAG_UNDEFINED);
     results.Add(tag);
   }
+  return PVR_ERROR_NO_ERROR;
+}
+
+std::string CPvrClient::ChannelName(int64_t channelId) const
+{
+  for (const auto& ch : m_channels)
+    if (ch.id == channelId)
+      return ch.name;
+  return "";
+}
+
+const Recording* CPvrClient::FindRecording(const std::string& recordingId) const
+{
+  for (const auto& r : m_recordings)
+    if (std::to_string(r.id) == recordingId)
+      return &r;
+  return nullptr;
+}
+
+PVR_ERROR CPvrClient::GetRecordingsAmount(bool deleted, int& amount)
+{
+  if (deleted)
+  {
+    amount = 0;
+    return PVR_ERROR_NO_ERROR;
+  }
+  std::lock_guard<std::mutex> lock(m_mutex);
+  amount = static_cast<int>(m_recordings.size());
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetRecordings(bool deleted, kodi::addon::PVRRecordingsResultSet& results)
+{
+  if (deleted)
+    return PVR_ERROR_NO_ERROR;
+
+  auto recordings = m_api.GetRecordings();
+  if (!recordings)
+    return PVR_ERROR_SERVER_ERROR;
+
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_recordings = std::move(*recordings);
+
+  for (const auto& r : m_recordings)
+  {
+    kodi::addon::PVRRecording rec;
+    rec.SetRecordingId(std::to_string(r.id));
+    rec.SetTitle(r.name);
+    rec.SetPlotOutline(r.description);
+    rec.SetPlot(r.extended.empty() ? r.description : r.description + "\n\n" + r.extended);
+    rec.SetRecordingTime(r.startTime);
+    rec.SetDuration(static_cast<int>(r.endTime - r.startTime));
+    rec.SetChannelName(ChannelName(r.channelId));
+    rec.SetChannelType(PVR_RECORDING_CHANNEL_TYPE_TV);
+    if (r.channelId != 0)
+      rec.SetChannelUid(static_cast<int>(ToUniqueId(r.channelId)));
+    if (r.programId != 0)
+      rec.SetEPGEventId(static_cast<unsigned int>(r.programId % 100000));
+    if (r.genre1 >= 0)
+    {
+      const auto genre = GenreFromContentNibble(r.genre1, r.subGenre1);
+      rec.SetGenreType(genre.type);
+      rec.SetGenreSubType(genre.subType);
+    }
+    if (!r.thumbnails.empty())
+    {
+      const auto thumbnail = m_api.ThumbnailUrl(r.thumbnails.front());
+      rec.SetThumbnailPath(thumbnail);
+      rec.SetFanartPath(thumbnail);
+    }
+    if (const auto* file = EpgStationClient::SelectVideoFile(r, m_settings.preferEncoded))
+      rec.SetSizeInBytes(file->size);
+    results.Add(rec);
+  }
+
+  kodi::Log(ADDON_LOG_INFO, "Loaded %zu recordings", m_recordings.size());
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::DeleteRecording(const kodi::addon::PVRRecording& recording)
+{
+  int64_t recordedId = 0;
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto* r = FindRecording(recording.GetRecordingId());
+    if (!r)
+      return PVR_ERROR_INVALID_PARAMETERS;
+    recordedId = r->id;
+  }
+
+  if (!m_api.DeleteRecording(recordedId))
+    return PVR_ERROR_SERVER_ERROR;
+
+  kodi::Log(ADDON_LOG_INFO, "Deleted recording %lld", static_cast<long long>(recordedId));
+  TriggerRecordingUpdate();
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetRecordingSize(const kodi::addon::PVRRecording& recording, int64_t& size)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto* r = FindRecording(recording.GetRecordingId());
+  if (!r)
+    return PVR_ERROR_INVALID_PARAMETERS;
+  const auto* file = EpgStationClient::SelectVideoFile(*r, m_settings.preferEncoded);
+  size = file ? file->size : 0;
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetRecordingStreamProperties(
+    const kodi::addon::PVRRecording& recording,
+    std::vector<kodi::addon::PVRStreamProperty>& properties)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  const auto* r = FindRecording(recording.GetRecordingId());
+  if (!r)
+    return PVR_ERROR_INVALID_PARAMETERS;
+
+  const auto* file = EpgStationClient::SelectVideoFile(*r, m_settings.preferEncoded);
+  if (!file)
+  {
+    kodi::Log(ADDON_LOG_ERROR, "Recording %s has no video file", recording.GetRecordingId().c_str());
+    return PVR_ERROR_FAILED;
+  }
+
+  properties.emplace_back(PVR_STREAM_PROPERTY_STREAMURL, m_api.VideoFileUrl(file->id));
+  if (file->type == "ts")
+    properties.emplace_back(PVR_STREAM_PROPERTY_MIMETYPE, "video/mp2t");
+  // A recording that is still being written grows while it is played.
+  properties.emplace_back(PVR_STREAM_PROPERTY_ISREALTIMESTREAM, r->isRecording ? "true" : "false");
   return PVR_ERROR_NO_ERROR;
 }

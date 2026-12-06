@@ -12,6 +12,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace epgstation2
@@ -45,15 +46,52 @@ struct Program
   int subGenre1 = -1;
 };
 
+// A video file attached to a recording (original TS or an encoded file).
+struct VideoFile
+{
+  int64_t id = 0;
+  std::string name;
+  std::string type; // "ts" or "encoded"
+  int64_t size = 0;
+};
+
+// A recording as returned by GET /api/recorded.
+struct Recording
+{
+  int64_t id = 0;
+  int64_t channelId = 0;
+  int64_t programId = 0;
+  time_t startTime = 0;
+  time_t endTime = 0;
+  std::string name;
+  std::string description;
+  std::string extended;
+  int genre1 = -1;
+  int subGenre1 = -1;
+  bool isRecording = false;
+  bool isProtected = false;
+  std::vector<int64_t> thumbnails;
+  std::vector<VideoFile> videoFiles;
+};
+
+// Disk usage summed over all storages from GET /api/storages (bytes).
+struct StorageUsage
+{
+  uint64_t total = 0;
+  uint64_t used = 0;
+};
+
 // Thin client for the EPGStation v2 REST API.
 // HTTP access is injected so that the parsing logic can be tested without Kodi.
 class EpgStationClient
 {
 public:
-  // Returns the response body, or std::nullopt on failure.
-  using HttpGet = std::function<std::optional<std::string>(const std::string& url)>;
+  // Performs an HTTP request ("GET" / "DELETE" ...) and returns the response body,
+  // or std::nullopt on failure.
+  using HttpRequest =
+      std::function<std::optional<std::string>(const std::string& method, const std::string& url)>;
 
-  EpgStationClient(const std::string& serverUrl, HttpGet httpGet);
+  EpgStationClient(const std::string& serverUrl, HttpRequest httpRequest);
 
   const std::string& BaseUrl() const { return m_baseUrl; }
 
@@ -63,8 +101,18 @@ public:
                                                   time_t start,
                                                   time_t end) const;
 
+  std::optional<std::vector<Recording>> GetRecordings() const;
+  bool DeleteRecording(int64_t recordedId) const;
+  std::optional<StorageUsage> GetStorageUsage() const;
+
   std::string ChannelLogoUrl(int64_t channelId) const;
   std::string LiveStreamUrl(int64_t channelId, int mode) const;
+  std::string VideoFileUrl(int64_t videoFileId) const;
+  std::string ThumbnailUrl(int64_t thumbnailId) const;
+
+  // Picks the video file to play: the original TS unless an encoded file is preferred
+  // (or the TS is gone). Returns nullptr when the recording has no playable file.
+  static const VideoFile* SelectVideoFile(const Recording& recording, bool preferEncoded);
 
   // Normalizes a user supplied URL such as "http://host:8888/#/" to "http://host:8888".
   static std::string NormalizeBaseUrl(const std::string& url);
@@ -73,10 +121,16 @@ public:
   static std::optional<std::string> ParseVersion(const std::string& body);
   static std::optional<std::vector<Channel>> ParseChannels(const std::string& body);
   static std::optional<std::vector<Program>> ParsePrograms(const std::string& body);
+  // Returns the recordings of one page and the total count.
+  static std::optional<std::pair<std::vector<Recording>, int>> ParseRecordings(
+      const std::string& body);
+  static std::optional<StorageUsage> ParseStorages(const std::string& body);
 
 private:
   std::string m_baseUrl;
-  HttpGet m_httpGet;
+  std::optional<std::string> Get(const std::string& url) const;
+
+  HttpRequest m_httpRequest;
 };
 
 } // namespace epgstation2

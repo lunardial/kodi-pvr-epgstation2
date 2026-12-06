@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <vector>
 
 using namespace epgstation2;
 
@@ -93,7 +94,7 @@ void TestGetProgramsRequest()
 {
   std::string requested;
   EpgStationClient client("http://host:8888/#/",
-                          [&](const std::string& url) -> std::optional<std::string>
+                          [&](const std::string&, const std::string& url) -> std::optional<std::string>
                           {
                             requested = url;
                             return std::string("[]");
@@ -105,6 +106,75 @@ void TestGetProgramsRequest()
   EXPECT(requested.find("&days=2&isHalfWidth=true") != std::string::npos);
   EXPECT(client.LiveStreamUrl(3273601024LL, 1) ==
          "http://host:8888/api/streams/live/3273601024/m2ts?mode=1");
+}
+
+void TestParseRecordings()
+{
+  const auto page = EpgStationClient::ParseRecordings(R"({
+    "records":[
+      {"id":42,"channelId":3273601024,"programId":327360102412345,
+       "startAt":1765000000000,"endAt":1765003600000,"name":"番組A",
+       "description":"d","extended":"e","genre1":7,"subGenre1":0,
+       "isRecording":false,"isEncoding":false,"isProtected":true,
+       "thumbnails":[7,8],
+       "videoFiles":[{"id":100,"name":"TS","type":"ts","size":123456},
+                     {"id":101,"name":"H.264","type":"encoded","size":4567}]},
+      {"id":43,"startAt":1765003600000,"endAt":1765007200000,"name":"録画中",
+       "isRecording":true,"isEncoding":false,"isProtected":false,"videoFiles":[]}
+    ],
+    "total":250})");
+  EXPECT(page.has_value());
+  EXPECT(page->second == 250);
+  EXPECT(page->first.size() == 2);
+  const auto& a = page->first[0];
+  EXPECT(a.id == 42 && a.isProtected && a.thumbnails.size() == 2);
+  EXPECT(a.videoFiles.size() == 2);
+  EXPECT(EpgStationClient::SelectVideoFile(a, false)->id == 100);
+  EXPECT(EpgStationClient::SelectVideoFile(a, true)->id == 101);
+  EXPECT(page->first[1].isRecording);
+  EXPECT(EpgStationClient::SelectVideoFile(page->first[1], false) == nullptr);
+}
+
+void TestRecordingsPaging()
+{
+  std::vector<std::string> urls;
+  EpgStationClient client("http://host:8888",
+                          [&](const std::string& method, const std::string& url)
+                              -> std::optional<std::string>
+                          {
+                            urls.push_back(method + " " + url);
+                            if (method == "DELETE")
+                              return std::string(R"({"code":200})");
+                            // Two pages: 100 items, then 1 item (total 101).
+                            const bool first = url.find("offset=0&") != std::string::npos;
+                            std::string records;
+                            const int count = first ? 100 : 1;
+                            for (int i = 0; i < count; ++i)
+                              records += std::string(i ? "," : "") + R"({"id":)" +
+                                         std::to_string((first ? 1 : 101) + i) +
+                                         R"(,"startAt":0,"endAt":1000,"name":"n",)"
+                                         R"("isRecording":false,"isEncoding":false,"isProtected":false})";
+                            return R"({"records":[)" + records + R"(],"total":101})";
+                          });
+  const auto recordings = client.GetRecordings();
+  EXPECT(recordings.has_value());
+  EXPECT(recordings->size() == 101);
+  EXPECT(urls.size() == 2);
+  EXPECT(urls[1].find("offset=100&limit=100") != std::string::npos);
+
+  EXPECT(client.DeleteRecording(42));
+  EXPECT(urls.back() == "DELETE http://host:8888/api/recorded/42");
+  EXPECT(client.VideoFileUrl(100) == "http://host:8888/api/videos/100");
+  EXPECT(client.ThumbnailUrl(7) == "http://host:8888/api/thumbnails/7");
+}
+
+void TestParseStorages()
+{
+  const auto usage = EpgStationClient::ParseStorages(
+      R"({"items":[{"name":"a","available":10,"used":30,"total":40},
+                    {"name":"b","available":5,"used":15,"total":20}]})");
+  EXPECT(usage.has_value());
+  EXPECT(usage->total == 60 && usage->used == 45);
 }
 
 void TestGenre()
@@ -124,6 +194,9 @@ int main()
   TestParseChannels();
   TestParsePrograms();
   TestGetProgramsRequest();
+  TestParseRecordings();
+  TestRecordingsPaging();
+  TestParseStorages();
   TestGenre();
 
   if (g_failures == 0)

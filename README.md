@@ -12,7 +12,7 @@ It is not part of the EPGStation project itself, so please report any issues in 
 - [x] Channels (grouped by Terrestrial / BS / CS) and channel logos
 - [x] EPG with genres
 - [x] Live TV (M2TS stream from EPGStation)
-- [ ] Recordings (list, playback, delete)
+- [x] Recordings (list, playback, delete) and disk usage
 - [ ] Timers (one-shot reservations and rule-based reservations)
 
 ## Settings
@@ -20,6 +20,8 @@ It is not part of the EPGStation project itself, so please report any issues in 
 | Setting | Description |
 |---|---|
 | EPGStation URL | e.g. `http://192.168.1.10:8888` (the `/#/` part shown in the browser is ignored) |
+| Prefer encoded files | Play the encoded file instead of the original TS when both exist |
+| Hide sub channels | Hide terrestrial sub channels and 1seg services (on by default) |
 | Live stream mode | Index of the M2TS live stream entry in EPGStation's `config.yml` (0 = first entry) |
 
 ## Requirements

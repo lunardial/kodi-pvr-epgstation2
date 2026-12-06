@@ -48,6 +48,18 @@ msgctxt "#30022"
 msgid "Hide terrestrial sub channels (e.g. 022, 023) and 1seg services. They can be shown again in Kodi's channel manager."
 msgstr "地上波のサブチャンネル（022・023 など）とワンセグを非表示にします。Kodi のチャンネルマネージャーから再表示できます。"
 
+msgctxt "#30030"
+msgid "Recordings"
+msgstr "録画"
+
+msgctxt "#30031"
+msgid "Prefer encoded files"
+msgstr "エンコード済みファイルを優先する"
+
+msgctxt "#30032"
+msgid "Play the encoded file (e.g. H.264 MP4) instead of the original TS when both exist."
+msgstr "元の TS とエンコード済みファイル（H.264 の MP4 など）の両方がある場合に、エンコード済みのほうを再生します。"
+
 msgctxt "#30100"
 msgid "Terrestrial"
 msgstr "地上波"

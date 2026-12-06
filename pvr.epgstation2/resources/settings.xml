@@ -22,6 +22,15 @@
         </setting>
       </group>
     </category>
+    <category id="recordings" label="30030" help="-1">
+      <group id="1" label="30030">
+        <setting id="prefer_encoded" type="boolean" label="30031" help="30032">
+          <level>0</level>
+          <default>false</default>
+          <control type="toggle" />
+        </setting>
+      </group>
+    </category>
     <category id="live" label="30010" help="-1">
       <group id="1" label="30010">
         <setting id="live_stream_mode" type="integer" label="30011" help="30012">

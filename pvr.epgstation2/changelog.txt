@@ -1,3 +1,9 @@
+v0.2.0
+- Recordings: list (title, description, genre, channel, thumbnail), playback and delete
+- Show disk usage of EPGStation storages
+- Add "Prefer encoded files" setting
+- Refresh the recording list every 5 minutes
+
 v0.1.1
 - Fix live TV playback: channel uids no longer exceed Kodi's signed int range
 - Add "Hide sub channels" setting (terrestrial sub channels and 1seg, on by default)

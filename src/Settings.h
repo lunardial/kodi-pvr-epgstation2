@@ -19,6 +19,7 @@ struct Settings
   std::string serverUrl;
   int liveStreamMode = 0;
   bool hideSubChannels = true;
+  bool preferEncoded = false;
 
   static Settings Load()
   {
@@ -26,6 +27,7 @@ struct Settings
     s.serverUrl = kodi::addon::GetSettingString("server_url", "http://127.0.0.1:8888");
     s.liveStreamMode = kodi::addon::GetSettingInt("live_stream_mode", 0);
     s.hideSubChannels = kodi::addon::GetSettingBoolean("hide_sub_channels", true);
+    s.preferEncoded = kodi::addon::GetSettingBoolean("prefer_encoded", false);
     return s;
   }
 };
