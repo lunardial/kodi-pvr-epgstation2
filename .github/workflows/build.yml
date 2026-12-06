@@ -80,6 +80,7 @@ jobs:
       - name: Configure
         env:
           KODI_ANDROID_ABI: ${{ matrix.abi }}
+          KODI_ADDON_DEPENDS_PATH: ${{ github.workspace }}/build/build/depends
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT" >> "$GITHUB_ENV"
@@ -98,6 +99,7 @@ jobs:
       - name: Build
         env:
           KODI_ANDROID_ABI: ${{ matrix.abi }}
+          KODI_ADDON_DEPENDS_PATH: ${{ github.workspace }}/build/build/depends
         run: cmake --build build --target package-${app_id} -j"$(getconf _NPROCESSORS_ONLN)"
 
       # Same as for Windows: upload the extracted add-on folder so that the downloaded
