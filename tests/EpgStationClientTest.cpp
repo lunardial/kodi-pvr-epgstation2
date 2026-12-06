@@ -145,6 +145,10 @@ void TestRecordingsPaging()
                             urls.push_back(method + " " + url);
                             if (method == "DELETE")
                               return std::string(R"({"code":200})");
+                            if (url.find("/api/recording?") != std::string::npos)
+                              return std::string(
+                                  R"({"records":[{"id":999,"startAt":0,"endAt":1000,"name":"rec",)"
+                                  R"("isRecording":true,"isEncoding":false,"isProtected":false}],"total":1})");
                             // Two pages: 100 items, then 1 item (total 101).
                             const bool first = url.find("offset=0&") != std::string::npos;
                             std::string records;
@@ -158,9 +162,15 @@ void TestRecordingsPaging()
                           });
   const auto recordings = client.GetRecordings();
   EXPECT(recordings.has_value());
-  EXPECT(recordings->size() == 101);
-  EXPECT(urls.size() == 2);
-  EXPECT(urls[1].find("offset=100&limit=100") != std::string::npos);
+  EXPECT(recordings->size() == 102);
+  EXPECT(recordings->back().id == 999 && recordings->back().isRecording);
+  EXPECT(urls.size() == 3);
+  EXPECT(urls[1].find("/api/recorded?isHalfWidth=true&offset=100&limit=100") != std::string::npos);
+  EXPECT(urls[2].find("/api/recording?isHalfWidth=true&offset=0&limit=100") != std::string::npos);
+
+  const auto signature = client.GetRecordingsSignature();
+  EXPECT(signature.has_value());
+  EXPECT(*signature == "101:1:999,");
 
   EXPECT(client.DeleteRecording(42));
   EXPECT(urls.back() == "DELETE http://host:8888/api/recorded/42");

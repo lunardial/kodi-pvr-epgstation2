@@ -101,7 +101,10 @@ public:
                                                   time_t start,
                                                   time_t end) const;
 
+  // Finished and in-progress recordings.
   std::optional<std::vector<Recording>> GetRecordings() const;
+  // A short string that changes whenever the recording list changes.
+  std::optional<std::string> GetRecordingsSignature() const;
   bool DeleteRecording(int64_t recordedId) const;
   std::optional<StorageUsage> GetStorageUsage() const;
 
@@ -129,6 +132,7 @@ public:
 private:
   std::string m_baseUrl;
   std::optional<std::string> Get(const std::string& url) const;
+  std::optional<std::vector<Recording>> FetchRecordings(const std::string& path) const;
 
   HttpRequest m_httpRequest;
 };

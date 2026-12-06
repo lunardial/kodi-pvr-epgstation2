@@ -122,15 +122,24 @@ void CPvrClient::StartUpdateThread()
 
 void CPvrClient::UpdateLoop()
 {
-  // EPGStation has no push notifications, so ask Kodi to refresh periodically.
-  constexpr auto kInterval = std::chrono::minutes(5);
+  // EPGStation has no push notifications: poll a cheap fingerprint of the recording
+  // list and let Kodi reload the recordings only when it changes.
+  constexpr auto kInterval = std::chrono::seconds(60);
+  std::string lastSignature = m_api.GetRecordingsSignature().value_or("");
   while (!m_stopUpdate)
   {
     std::unique_lock<std::mutex> lock(m_updateMutex);
     if (m_updateCondition.wait_for(lock, kInterval, [this] { return m_stopUpdate.load(); }))
       break;
     lock.unlock();
-    TriggerRecordingUpdate();
+
+    const auto signature = m_api.GetRecordingsSignature();
+    if (signature && *signature != lastSignature)
+    {
+      kodi::Log(ADDON_LOG_DEBUG, "Recording list changed, requesting update");
+      lastSignature = *signature;
+      TriggerRecordingUpdate();
+    }
   }
 }
 

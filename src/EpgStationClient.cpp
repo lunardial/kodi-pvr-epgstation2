@@ -125,14 +125,14 @@ std::optional<std::vector<Program>> EpgStationClient::GetPrograms(int64_t channe
   return programs;
 }
 
-std::optional<std::vector<Recording>> EpgStationClient::GetRecordings() const
+std::optional<std::vector<Recording>> EpgStationClient::FetchRecordings(const std::string& path) const
 {
   constexpr int kPageSize = 100;
   std::vector<Recording> all;
   for (int offset = 0;; offset += kPageSize)
   {
-    const auto body = Get(m_baseUrl + "/api/recorded?isHalfWidth=true&offset=" +
-                          std::to_string(offset) + "&limit=" + std::to_string(kPageSize));
+    const auto body = Get(m_baseUrl + path + "?isHalfWidth=true&offset=" + std::to_string(offset) +
+                          "&limit=" + std::to_string(kPageSize));
     if (!body)
       return std::nullopt;
     auto page = ParseRecordings(*body);
@@ -146,6 +146,48 @@ std::optional<std::vector<Recording>> EpgStationClient::GetRecordings() const
       break;
   }
   return all;
+}
+
+std::optional<std::vector<Recording>> EpgStationClient::GetRecordings() const
+{
+  // /api/recorded only returns finished recordings; in-progress ones live in /api/recording.
+  auto recordings = FetchRecordings("/api/recorded");
+  if (!recordings)
+    return std::nullopt;
+
+  auto inProgress = FetchRecordings("/api/recording");
+  if (!inProgress)
+    return std::nullopt;
+  for (auto& r : *inProgress)
+  {
+    r.isRecording = true;
+    recordings->push_back(std::move(r));
+  }
+  return recordings;
+}
+
+std::optional<std::string> EpgStationClient::GetRecordingsSignature() const
+{
+  // Cheap fingerprint of the recording list: newest finished recording, total count
+  // and the ids of in-progress recordings. Changes whenever a recording starts,
+  // finishes or is deleted.
+  const auto recorded = Get(m_baseUrl + "/api/recorded?isHalfWidth=true&offset=0&limit=1");
+  const auto recording = Get(m_baseUrl + "/api/recording?isHalfWidth=true&offset=0&limit=100");
+  if (!recorded || !recording)
+    return std::nullopt;
+
+  const auto finished = ParseRecordings(*recorded);
+  const auto active = ParseRecordings(*recording);
+  if (!finished || !active)
+    return std::nullopt;
+
+  std::string signature = std::to_string(finished->second) + ":";
+  if (!finished->first.empty())
+    signature += std::to_string(finished->first.front().id);
+  signature += ":";
+  for (const auto& r : active->first)
+    signature += std::to_string(r.id) + ",";
+  return signature;
 }
 
 bool EpgStationClient::DeleteRecording(int64_t recordedId) const
