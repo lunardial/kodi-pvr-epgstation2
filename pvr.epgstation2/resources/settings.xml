@@ -13,6 +13,15 @@
         </setting>
       </group>
     </category>
+    <category id="channels" label="30020" help="-1">
+      <group id="1" label="30020">
+        <setting id="hide_sub_channels" type="boolean" label="30021" help="30022">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
+      </group>
+    </category>
     <category id="live" label="30010" help="-1">
       <group id="1" label="30010">
         <setting id="live_stream_mode" type="integer" label="30011" help="30012">

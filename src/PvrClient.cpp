@@ -114,11 +114,22 @@ bool CPvrClient::LoadChannels()
 
 unsigned int CPvrClient::ToUniqueId(int64_t channelId)
 {
-  // EPGStation channel ids (networkId * 100000 + serviceId) fit in 32 bits for
-  // terrestrial / BS / CS networks. Fold anything larger so it stays stable.
-  if (channelId > 0 && channelId <= std::numeric_limits<unsigned int>::max())
-    return static_cast<unsigned int>(channelId);
-  return static_cast<unsigned int>(channelId ^ (channelId >> 32));
+  // Kodi stores channel uids as a signed int and rejects values <= 0, while
+  // EPGStation channel ids (networkId * 100000 + serviceId) exceed INT_MAX for
+  // terrestrial networks (e.g. 3273601024). Pack them as (networkId << 16 | serviceId),
+  // which stays positive for every networkId below 0x8000 (all GR / BS / CS networks).
+  const int64_t networkId = channelId / 100000;
+  const int64_t serviceId = channelId % 100000;
+  if (channelId > 0 && networkId < 0x8000 && serviceId <= 0xFFFF)
+  {
+    const auto uid = static_cast<unsigned int>((networkId << 16) | serviceId);
+    if (uid > 0)
+      return uid;
+  }
+
+  // Fallback for unexpected ids: a stable, positive 31-bit hash.
+  const auto folded = static_cast<uint64_t>(channelId) ^ (static_cast<uint64_t>(channelId) >> 31);
+  return static_cast<unsigned int>(folded & 0x7FFFFFFF) | 1u;
 }
 
 int CPvrClient::ChannelNumber(const Channel& channel)
@@ -128,6 +139,18 @@ int CPvrClient::ChannelNumber(const Channel& channel)
     return channel.remoteControlKeyId * 10 + (channel.serviceId & 0x07) + 1;
   // BS / CS: the service id is the channel number (e.g. 101, 141, 211).
   return channel.serviceId;
+}
+
+bool CPvrClient::IsSubChannel(const Channel& channel)
+{
+  // ARIB service_id layout for terrestrial broadcasting:
+  //   bits 7-8: service type (0 = TV, 1 = data, 3 = partial reception / 1seg)
+  //   bits 0-2: service number (0 = main channel, 1.. = temporary sub channels)
+  if (channel.channelType != "GR")
+    return false;
+  const int serviceType = (channel.serviceId >> 7) & 0x03;
+  const int serviceNumber = channel.serviceId & 0x07;
+  return serviceType != 0 || serviceNumber != 0;
 }
 
 bool CPvrClient::IsRadio(const Channel& channel)
@@ -207,6 +230,7 @@ PVR_ERROR CPvrClient::GetChannels(bool radio, kodi::addon::PVRChannelsResultSet&
     channel.SetIsRadio(radio);
     channel.SetChannelNumber(ChannelNumber(ch));
     channel.SetChannelName(ch.name);
+    channel.SetIsHidden(m_settings.hideSubChannels && IsSubChannel(ch));
     if (ch.hasLogoData)
       channel.SetIconPath(m_api.ChannelLogoUrl(ch.id));
     results.Add(channel);

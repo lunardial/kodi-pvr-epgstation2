@@ -56,6 +56,7 @@ private:
   static unsigned int ToUniqueId(int64_t channelId);
   static int ChannelNumber(const epgstation2::Channel& channel);
   static bool IsRadio(const epgstation2::Channel& channel);
+  static bool IsSubChannel(const epgstation2::Channel& channel);
   std::string GroupName(const std::string& channelType) const;
   bool LoadChannels();
 

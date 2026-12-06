@@ -36,6 +36,18 @@ msgctxt "#30012"
 msgid "Index of the M2TS live stream setting in EPGStation's config.yml (0 = first entry)"
 msgstr ""
 
+msgctxt "#30020"
+msgid "Channels"
+msgstr ""
+
+msgctxt "#30021"
+msgid "Hide sub channels"
+msgstr ""
+
+msgctxt "#30022"
+msgid "Hide terrestrial sub channels (e.g. 022, 023) and 1seg services. They can be shown again in Kodi's channel manager."
+msgstr ""
+
 msgctxt "#30100"
 msgid "Terrestrial"
 msgstr ""

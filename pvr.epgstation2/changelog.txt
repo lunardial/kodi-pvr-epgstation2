@@ -1,2 +1,7 @@
+v0.1.1
+- Fix live TV playback: channel uids no longer exceed Kodi's signed int range
+- Add "Hide sub channels" setting (terrestrial sub channels and 1seg, on by default)
+- The Windows build artifact can now be installed in Kodi without extracting it first
+
 v0.1.0
 - Initial development version: connection check, channels, EPG and live TV

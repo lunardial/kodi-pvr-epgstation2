@@ -36,6 +36,18 @@ msgctxt "#30012"
 msgid "Index of the M2TS live stream setting in EPGStation's config.yml (0 = first entry)"
 msgstr "EPGStation の config.yml にある M2TS ライブ配信設定の番号（0 = 1 番目）"
 
+msgctxt "#30020"
+msgid "Channels"
+msgstr "チャンネル"
+
+msgctxt "#30021"
+msgid "Hide sub channels"
+msgstr "サブチャンネルを隠す"
+
+msgctxt "#30022"
+msgid "Hide terrestrial sub channels (e.g. 022, 023) and 1seg services. They can be shown again in Kodi's channel manager."
+msgstr "地上波のサブチャンネル（022・023 など）とワンセグを非表示にします。Kodi のチャンネルマネージャーから再表示できます。"
+
 msgctxt "#30100"
 msgid "Terrestrial"
 msgstr "地上波"

@@ -88,9 +88,19 @@ jobs:
         shell: pwsh
         run: cmake --build build --config Release --target "package-$env:app_id"
 
-      - name: Upload add-on zip
-        uses: actions/upload-artifact@v4
+      # The artifact is downloaded as a zip by GitHub. Upload the extracted add-on
+      # folder so that the downloaded zip can be installed in Kodi as-is.
+      - name: Prepare artifact
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path build/build/zips -Recurse -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "add-on zip not found" }
+          Expand-Archive -Path $zip.FullName -DestinationPath artifact
+          Get-ChildItem -Recurse artifact | Select-Object -ExpandProperty FullName
+
+      - name: Upload add-on
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ env.app_id }}-windows-x64
-          path: build/build/zips/**/*.zip
+          path: artifact/
           if-no-files-found: error
