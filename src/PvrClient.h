@@ -8,6 +8,7 @@
 #pragma once
 
 #include "EpgStationClient.h"
+#include "PositionStore.h"
 #include "RecordedStream.h"
 #include "Settings.h"
 
@@ -61,6 +62,10 @@ public:
   PVR_ERROR GetRecordings(bool deleted, kodi::addon::PVRRecordingsResultSet& results) override;
   PVR_ERROR DeleteRecording(const kodi::addon::PVRRecording& recording) override;
   PVR_ERROR GetRecordingSize(const kodi::addon::PVRRecording& recording, int64_t& size) override;
+  PVR_ERROR SetRecordingLastPlayedPosition(const kodi::addon::PVRRecording& recording,
+                                           int lastplayedposition) override;
+  PVR_ERROR GetRecordingLastPlayedPosition(const kodi::addon::PVRRecording& recording,
+                                           int& position) override;
   PVR_ERROR GetRecordingStreamProperties(
       const kodi::addon::PVRRecording& recording,
       std::vector<kodi::addon::PVRStreamProperty>& properties) override;
@@ -82,6 +87,11 @@ private:
   const epgstation2::Recording* FindRecording(const std::string& recordingId) const;
   std::string ChannelName(int64_t channelId) const;
   void StartUpdateThread();
+  // Size samples of recordings in progress, used to estimate how many seconds have
+  // actually been recorded (a recording may start after the program began).
+  void RecordSize(int64_t recordedId, int64_t size);
+  int64_t EstimateRecordedSeconds(int64_t recordedId, time_t start, time_t end) const;
+  int LiveEdgePosition(const epgstation2::Recording& recording) const;
   void UpdateLoop();
   static unsigned int ToUniqueId(int64_t channelId);
   static int ChannelNumber(const epgstation2::Channel& channel);
@@ -100,8 +110,21 @@ private:
   std::map<unsigned int, int64_t> m_uidToChannelId;
   std::vector<epgstation2::Recording> m_recordings;
   epgstation2::RecordedStream m_recordedStream;
+  std::atomic<int64_t> m_recordedStreamId{0};
   std::atomic<time_t> m_recordedStreamStart{0};
   std::atomic<time_t> m_recordedStreamEnd{0};
+
+  epgstation2::PositionStore m_positions;
+
+  struct SizeGrowth
+  {
+    time_t firstTime = 0;
+    int64_t firstSize = 0;
+    time_t lastTime = 0;
+    int64_t lastSize = 0;
+  };
+  mutable std::mutex m_growthMutex;
+  std::map<int64_t, SizeGrowth> m_growth;
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;

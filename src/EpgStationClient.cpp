@@ -166,6 +166,15 @@ std::optional<std::vector<Recording>> EpgStationClient::GetRecordings() const
   return recordings;
 }
 
+std::optional<std::vector<Recording>> EpgStationClient::GetInProgressRecordings() const
+{
+  auto recordings = FetchRecordings("/api/recording");
+  if (recordings)
+    for (auto& r : *recordings)
+      r.isRecording = true;
+  return recordings;
+}
+
 std::optional<std::string> EpgStationClient::GetRecordingsSignature() const
 {
   // Cheap fingerprint of the recording list: newest finished recording, total count

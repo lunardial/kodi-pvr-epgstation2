@@ -111,6 +111,7 @@ void CPvrClient::Connect()
     std::lock_guard<std::mutex> lock(m_mutex);
     m_connected = true;
   }
+  m_positions.Load();
   ConnectionStateChange(m_api.BaseUrl(), PVR_CONNECTION_STATE_CONNECTED, "");
   StartUpdateThread();
 }
@@ -132,6 +133,13 @@ void CPvrClient::UpdateLoop()
     if (m_updateCondition.wait_for(lock, kInterval, [this] { return m_stopUpdate.load(); }))
       break;
     lock.unlock();
+
+    if (const auto inProgress = m_api.GetInProgressRecordings())
+    {
+      for (const auto& r : *inProgress)
+        if (const auto* file = EpgStationClient::SelectVideoFile(r, m_settings.preferEncoded))
+          RecordSize(r.id, file->size);
+    }
 
     const auto signature = m_api.GetRecordingsSignature();
     if (signature && *signature != lastSignature)
@@ -232,6 +240,9 @@ PVR_ERROR CPvrClient::GetCapabilities(kodi::addon::PVRCapabilities& capabilities
   capabilities.SetSupportsRecordingSize(true);
   // Recordings in progress are read through the add-on (see OpenRecordedStream).
   capabilities.SetHandlesInputStream(true);
+  // Resume positions: kept by the add-on so that recordings in progress can offer
+  // "resume from the latest point" (see GetRecordingLastPlayedPosition).
+  capabilities.SetSupportsLastPlayedPosition(true);
   capabilities.SetSupportsTimers(false);
   return PVR_ERROR_NO_ERROR;
 }
@@ -488,7 +499,13 @@ PVR_ERROR CPvrClient::GetRecordings(bool deleted, kodi::addon::PVRRecordingsResu
       rec.SetFanartPath(thumbnail);
     }
     if (const auto* file = EpgStationClient::SelectVideoFile(r, m_settings.preferEncoded))
+    {
       rec.SetSizeInBytes(file->size);
+      if (r.isRecording)
+        RecordSize(r.id, file->size);
+    }
+    rec.SetLastPlayedPosition(r.isRecording ? LiveEdgePosition(r)
+                                            : m_positions.Get(std::to_string(r.id)));
     results.Add(rec);
   }
 
@@ -554,6 +571,82 @@ PVR_ERROR CPvrClient::GetRecordingStreamProperties(
   return PVR_ERROR_NO_ERROR;
 }
 
+void CPvrClient::RecordSize(int64_t recordedId, int64_t size)
+{
+  if (size <= 0)
+    return;
+  const time_t now = std::time(nullptr);
+  std::lock_guard<std::mutex> lock(m_growthMutex);
+  auto& growth = m_growth[recordedId];
+  if (growth.firstTime == 0 || size < growth.lastSize)
+  {
+    growth.firstTime = now;
+    growth.firstSize = size;
+  }
+  growth.lastTime = now;
+  growth.lastSize = size;
+}
+
+int64_t CPvrClient::EstimateRecordedSeconds(int64_t recordedId, time_t start, time_t end) const
+{
+  const time_t now = std::time(nullptr);
+  const int64_t maxSeconds = static_cast<int64_t>(end - start);
+  // Fallback: assume the recording started with the program.
+  int64_t seconds = static_cast<int64_t>(std::min(now, end) - start);
+
+  {
+    std::lock_guard<std::mutex> lock(m_growthMutex);
+    const auto it = m_growth.find(recordedId);
+    if (it != m_growth.end())
+    {
+      const auto& g = it->second;
+      const int64_t elapsed = static_cast<int64_t>(g.lastTime - g.firstTime);
+      const int64_t grown = g.lastSize - g.firstSize;
+      if (elapsed >= 10 && grown > 0)
+      {
+        // Broadcast TS is close to constant bitrate: size / rate = recorded seconds.
+        const double bytesPerSecond = static_cast<double>(grown) / static_cast<double>(elapsed);
+        seconds = static_cast<int64_t>(static_cast<double>(g.lastSize) / bytesPerSecond) +
+                  static_cast<int64_t>(now - g.lastTime);
+      }
+    }
+  }
+  return std::clamp<int64_t>(seconds, 0, std::max<int64_t>(maxSeconds, 0));
+}
+
+int CPvrClient::LiveEdgePosition(const Recording& recording) const
+{
+  // A few seconds behind the end so that playback has data to start with.
+  constexpr int64_t kMargin = 10;
+  const int64_t seconds = EstimateRecordedSeconds(recording.id, recording.startTime, recording.endTime);
+  return static_cast<int>(std::max<int64_t>(seconds - kMargin, 0));
+}
+
+PVR_ERROR CPvrClient::SetRecordingLastPlayedPosition(const kodi::addon::PVRRecording& recording,
+                                                     int lastplayedposition)
+{
+  m_positions.Set(recording.GetRecordingId(), lastplayedposition);
+  return PVR_ERROR_NO_ERROR;
+}
+
+PVR_ERROR CPvrClient::GetRecordingLastPlayedPosition(const kodi::addon::PVRRecording& recording,
+                                                     int& position)
+{
+  {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto* r = FindRecording(recording.GetRecordingId());
+    if (r && r->isRecording)
+    {
+      // Recordings in progress offer "resume" at the latest point (chasing playback),
+      // next to Kodi's "play from beginning".
+      position = LiveEdgePosition(*r);
+      return PVR_ERROR_NO_ERROR;
+    }
+  }
+  position = m_positions.Get(recording.GetRecordingId());
+  return PVR_ERROR_NO_ERROR;
+}
+
 bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId)
 {
   std::string url;
@@ -566,6 +659,7 @@ bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, 
     if (!file)
       return false;
     url = m_api.VideoFileUrl(file->id);
+    m_recordedStreamId = r->id;
     m_recordedStreamStart = r->startTime;
     m_recordedStreamEnd = r->endTime;
   }
@@ -617,10 +711,9 @@ PVR_ERROR CPvrClient::GetRecordedStreamTimes(int64_t streamId, kodi::addon::PVRS
   if (start <= 0)
     return PVR_ERROR_NOT_IMPLEMENTED;
 
-  const time_t now = std::time(nullptr);
-  const int64_t recorded =
-      std::clamp<int64_t>(static_cast<int64_t>(std::min(now, end) - start), 0,
-                          static_cast<int64_t>(end - start));
+  const int64_t recordedId = m_recordedStreamId;
+  RecordSize(recordedId, m_recordedStream.Length());
+  const int64_t recorded = EstimateRecordedSeconds(recordedId, start, end);
 
   times.SetStartTime(0); // must be 0 for recordings
   times.SetPTSStart(0);

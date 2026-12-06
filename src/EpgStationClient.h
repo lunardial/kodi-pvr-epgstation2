@@ -103,6 +103,8 @@ public:
 
   // Finished and in-progress recordings.
   std::optional<std::vector<Recording>> GetRecordings() const;
+  // Recordings that are being written right now.
+  std::optional<std::vector<Recording>> GetInProgressRecordings() const;
   // A short string that changes whenever the recording list changes.
   std::optional<std::string> GetRecordingsSignature() const;
   bool DeleteRecording(int64_t recordedId) const;

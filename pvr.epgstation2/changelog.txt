@@ -1,3 +1,10 @@
+v0.2.5
+- Recordings in progress: "Resume" now starts at the latest point (chasing playback);
+  "Play from beginning" is still available
+- Total time of chasing playback is estimated from the file growth, so recordings
+  started after the program began show the right length
+- Resume positions of recordings are kept by the add-on
+
 v0.2.4
 - Fix: stream times for chasing playback were not used by Kodi
 
