@@ -40,6 +40,16 @@ Turning off "Split video and audio in the add-on" goes back to the previous meth
 | EPGStation | v2.x |
 | Kodi | 22 "Piers" |
 
+Mirakurun (optional, for live TV straight from Mirakurun):
+
+| Backend | Tested |
+|---|---|
+| Mirakurun 4.3.0 | Yes |
+| Mirakurun 3.x–4.2.x | Not yet (expected to work) |
+| mirakc | Not yet (expected to work) |
+
+The add-on only calls `/api/services/{id}/stream` on Mirakurun, so any version with that API should work.
+
 Platforms:
 
 | Platform | File | Tested |

@@ -40,6 +40,16 @@ EPGStation 本体とは別のプロジェクトのため、このアドオンに
 | EPGStation | v2.x |
 | Kodi | 22 "Piers" |
 
+Mirakurun（任意。ライブ視聴を Mirakurun から直接受ける場合）:
+
+| バックエンド | 動作確認 |
+|---|---|
+| Mirakurun 4.3.0 | 確認済み |
+| Mirakurun 3.x〜4.2.x | 未確認（動く見込み） |
+| mirakc | 未確認（動く見込み） |
+
+アドオンが Mirakurun に問い合わせるのは `/api/services/{id}/stream` だけなので、この API を持つバージョンなら動くはずです。
+
 対応プラットフォーム:
 
 | プラットフォーム | ファイル名 | 動作確認 |
