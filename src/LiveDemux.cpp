@@ -360,11 +360,10 @@ void LiveDemux::UpdateProperties(TSDemux::ElementaryStream* es)
     }
     else if (props.GetCodecType() == PVR_CODEC_TYPE_AUDIO)
     {
-      props.SetChannels(info.channels);
-      props.SetSampleRate(info.sample_rate);
-      props.SetBlockAlign(info.block_align);
-      props.SetBitRate(info.bit_rate);
-      props.SetBitsPerSample(info.bits_per_sample);
+      // Channels and sample rate are left out on purpose: the audio of a broadcast
+      // describes itself (dual mono, 5.1, ... can change at any program or commercial),
+      // and a decoder opened with fixed values fails on anything else. FFmpeg's demuxer
+      // does the same.
       m_audioInfo = es->has_stream_info;
     }
     break;
@@ -376,7 +375,8 @@ void LiveDemux::HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREA
   if (pkt.streamChange)
   {
     UpdateProperties(es);
-    if (m_started)
+    // Audio format changes are handled by the decoder (see UpdateProperties).
+    if (m_started && es->pid == m_videoPid)
       PushStreamChange();
   }
 
