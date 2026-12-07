@@ -86,6 +86,12 @@ private:
   bool m_videoAligned = false;
   bool m_audioAligned = false;
 
+  // TEMPORARY (investigation): the first seconds of the raw stream and of the video
+  // packets handed to Kodi are written to special://temp.
+  std::unique_ptr<kodi::vfs::CFile> m_dumpTs;
+  std::unique_ptr<kodi::vfs::CFile> m_dumpEs;
+  uint64_t m_dumpBytes = 0;
+
   // Packets waiting for DemuxRead().
   std::mutex m_queueMutex;
   std::condition_variable m_queueChanged;
