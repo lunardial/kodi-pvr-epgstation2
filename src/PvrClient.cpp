@@ -42,6 +42,7 @@ CPvrClient::~CPvrClient()
   if (m_updateThread.joinable())
     m_updateThread.join();
   m_liveProxy.Stop();
+  m_liveDemux.Close();
 }
 
 namespace
@@ -164,7 +165,7 @@ void CPvrClient::Connect()
 
 void CPvrClient::StartUpdateThread()
 {
-  if (UseMirakurun())
+  if (UseMirakurun() && !UseLiveDemux())
   {
     const std::string mirakurunUrl = m_settings.mirakurunUrl;
     m_liveProxy.Start([mirakurunUrl](int64_t channelId)
@@ -340,6 +341,9 @@ PVR_ERROR CPvrClient::GetCapabilities(kodi::addon::PVRCapabilities& capabilities
   capabilities.SetSupportsRecordingSize(true);
   // Recordings in progress are read through the add-on (see OpenRecordedStream).
   capabilities.SetHandlesInputStream(true);
+  // Live TV from Mirakurun is demultiplexed by the add-on (see LiveDemux). Other live
+  // streams are played from a URL, so Kodi demultiplexes those itself.
+  capabilities.SetHandlesDemuxing(true);
   // Resume positions: kept by the add-on so that recordings in progress can offer
   // "resume from the latest point" (see GetRecordingLastPlayedPosition).
   capabilities.SetSupportsLastPlayedPosition(true);
@@ -482,8 +486,13 @@ PVR_ERROR CPvrClient::GetChannelStreamProperties(
     channelId = it->second;
   }
 
-  // With Mirakurun, the stream goes through the local proxy (see LiveProxy). If the proxy
-  // could not start, Kodi reads Mirakurun directly.
+  // With Mirakurun, the add-on demultiplexes the stream (OpenLiveStream and DemuxRead):
+  // no URL for Kodi.
+  if (UseLiveDemux())
+    return PVR_ERROR_NO_ERROR;
+
+  // Otherwise it goes through the local proxy (see LiveProxy). If the proxy could not
+  // start, Kodi reads Mirakurun directly.
   std::string url;
   if (UseMirakurun())
   {
@@ -780,6 +789,57 @@ bool CPvrClient::UseMirakurun() const
   return m_settings.mirakurunUrl.find_first_not_of(" \t") != std::string::npos;
 }
 
+bool CPvrClient::UseLiveDemux() const
+{
+  return UseMirakurun() && m_settings.mirakurunDemux;
+}
+
+bool CPvrClient::OpenLiveStream(const kodi::addon::PVRChannel& channel)
+{
+  if (!UseLiveDemux())
+    return false;
+
+  int64_t channelId = 0;
+  {
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    const auto it = m_uidToChannelId.find(channel.GetUniqueId());
+    if (it == m_uidToChannelId.end())
+      return false;
+    channelId = it->second;
+  }
+  return m_liveDemux.Open(EpgStationClient::MirakurunStreamUrl(m_settings.mirakurunUrl, channelId));
+}
+
+void CPvrClient::CloseLiveStream()
+{
+  m_liveDemux.Close();
+}
+
+PVR_ERROR CPvrClient::GetStreamProperties(std::vector<kodi::addon::PVRStreamProperties>& properties)
+{
+  return m_liveDemux.GetStreamProperties(properties) ? PVR_ERROR_NO_ERROR : PVR_ERROR_FAILED;
+}
+
+DEMUX_PACKET* CPvrClient::DemuxRead()
+{
+  return m_liveDemux.Read();
+}
+
+void CPvrClient::DemuxAbort()
+{
+  m_liveDemux.Abort();
+}
+
+void CPvrClient::DemuxFlush()
+{
+  m_liveDemux.Flush();
+}
+
+void CPvrClient::DemuxReset()
+{
+  m_liveDemux.Flush();
+}
+
 bool CPvrClient::OpenRecordedStream(const kodi::addon::PVRRecording& recording, int64_t& streamId)
 {
   std::string url;
@@ -830,6 +890,8 @@ PVR_ERROR CPvrClient::IsRecordedStreamRealTime(int64_t streamId, bool& isRealTim
 
 PVR_ERROR CPvrClient::GetStreamTimes(kodi::addon::PVRStreamTimes& times)
 {
+  if (m_liveDemux.IsOpen())
+    return PVR_ERROR_NOT_IMPLEMENTED;
   return GetRecordedStreamTimes(1, times);
 }
 

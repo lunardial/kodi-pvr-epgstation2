@@ -51,6 +51,11 @@
           </constraints>
           <control type="edit" format="string" />
         </setting>
+        <setting id="mirakurun_demux" type="boolean" label="30015" help="30016">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
       </group>
     </category>
   </section>

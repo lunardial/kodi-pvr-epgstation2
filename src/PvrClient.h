@@ -9,6 +9,7 @@
 
 #include "EpgStationClient.h"
 #include "PositionStore.h"
+#include "LiveDemux.h"
 #include "LiveProxy.h"
 #include "RecordedStream.h"
 #include "Settings.h"
@@ -93,6 +94,18 @@ public:
   // streams are supported.
   PVR_ERROR GetStreamTimes(kodi::addon::PVRStreamTimes& times) override;
 
+  // Live TV demultiplexed by the add-on (Mirakurun, see LiveDemux)
+  bool OpenLiveStream(const kodi::addon::PVRChannel& channel) override;
+  void CloseLiveStream() override;
+  PVR_ERROR GetStreamProperties(std::vector<kodi::addon::PVRStreamProperties>& properties) override;
+  DEMUX_PACKET* DemuxRead() override;
+  void DemuxAbort() override;
+  void DemuxFlush() override;
+  void DemuxReset() override;
+  bool IsRealTimeStream() override { return true; }
+  bool CanPauseStream() override { return false; }
+  bool CanSeekStream() override { return false; }
+
 private:
   static std::optional<std::string> HttpRequest(const std::string& method,
                                                 const std::string& url,
@@ -107,6 +120,7 @@ private:
   int LiveEdgePosition(const epgstation2::Recording& recording) const;
   void UpdateLoop();
   bool UseMirakurun() const;
+  bool UseLiveDemux() const;
   // EPGStation creates rule reservations in the background, so poll the timers a few
   // more times shortly after a change.
   void ScheduleTimerFollowUp();
@@ -149,6 +163,7 @@ private:
   std::map<int64_t, SizeGrowth> m_growth;
 
   epgstation2::LiveProxy m_liveProxy;
+  epgstation2::LiveDemux m_liveDemux{*this};
 
   std::thread m_updateThread;
   std::mutex m_updateMutex;

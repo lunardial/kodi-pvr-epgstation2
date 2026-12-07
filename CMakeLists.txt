@@ -10,6 +10,7 @@ include_directories(${KODI_INCLUDE_DIR}/.. # same include layout as the official
 
 set(EPGSTATION2_SOURCES src/Addon.cpp
                         src/EpgStationClient.cpp
+                        src/LiveDemux.cpp
                         src/LiveProxy.cpp
                         src/LiveStream.cpp
                         src/PositionStore.cpp
@@ -19,6 +20,7 @@ set(EPGSTATION2_SOURCES src/Addon.cpp
 set(EPGSTATION2_HEADERS src/Addon.h
                         src/EpgStationClient.h
                         src/Genre.h
+                        src/LiveDemux.h
                         src/LiveProxy.h
                         src/LiveStream.h
                         src/PositionStore.h
@@ -27,6 +29,12 @@ set(EPGSTATION2_HEADERS src/Addon.h
                         src/TsPcr.h
                         src/Settings.h
                         src/TitleUtil.h)
+
+# TSDemux (lib/mpegts, GPL-2.0-or-later): MPEG-TS demultiplexer for live TV
+file(GLOB MPEGTS_SOURCES ${PROJECT_SOURCE_DIR}/lib/mpegts/*.cpp)
+file(GLOB MPEGTS_HEADERS ${PROJECT_SOURCE_DIR}/lib/mpegts/*.h)
+list(APPEND EPGSTATION2_SOURCES ${MPEGTS_SOURCES})
+list(APPEND EPGSTATION2_HEADERS ${MPEGTS_HEADERS})
 
 if(WIN32)
   list(APPEND DEPLIBS ws2_32)

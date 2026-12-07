@@ -44,6 +44,14 @@ msgctxt "#30014"
 msgid "If set (e.g. http://192.168.1.10:40772), live TV is received directly from Mirakurun instead of through EPGStation, which makes channel switching much faster. The live stream mode above is then not used. Leave empty to use EPGStation only."
 msgstr ""
 
+msgctxt "#30015"
+msgid "Split video and audio in the add-on (faster channel switching)"
+msgstr ""
+
+msgctxt "#30016"
+msgid "Only for Mirakurun. The add-on picks the video and audio streams out of the broadcast and hands them to Kodi, which makes channel switching faster. Turn off to let Kodi read the whole stream as before."
+msgstr ""
+
 msgctxt "#30020"
 msgid "Channels"
 msgstr ""
