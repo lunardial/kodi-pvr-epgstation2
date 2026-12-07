@@ -80,6 +80,11 @@ private:
   bool m_videoInfo = false;
   bool m_audioInfo = false;
   bool m_started = false; // packets are passed on from the first video key frame on
+  // Presentation time of that key frame (90 kHz). Until both streams have reached it,
+  // earlier packets are dropped so that video and audio start together.
+  int64_t m_startPts = PTS_UNSET;
+  bool m_videoAligned = false;
+  bool m_audioAligned = false;
 
   // Packets waiting for DemuxRead().
   std::mutex m_queueMutex;

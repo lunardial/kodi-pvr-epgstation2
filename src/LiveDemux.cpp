@@ -113,6 +113,9 @@ bool LiveDemux::Open(const std::string& url)
     m_videoInfo = false;
     m_audioInfo = false;
     m_started = false;
+    m_startPts = PTS_UNSET;
+    m_videoAligned = false;
+    m_audioAligned = false;
   }
   m_context = std::make_unique<TSDemux::AVContext>(this, 0, 0);
   m_stop = false;
@@ -373,16 +376,41 @@ void LiveDemux::HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREA
 
   {
     std::lock_guard<std::mutex> lock(m_streamsMutex);
-    if (es->pid != m_videoPid && es->pid != m_audioPid)
+    const bool isVideo = es->pid == m_videoPid;
+    if (!isVideo && es->pid != m_audioPid)
       return;
     if (!m_started)
     {
       // The parser hands out video only from a key frame (with its sequence header) on.
       // Start there; audio from before it is of no use.
-      if (es->pid != m_videoPid && m_videoPid != kNoPid)
+      if (!isVideo && m_videoPid != kNoPid)
         return;
       m_started = true;
+      m_startPts = pkt.pts;
+      m_videoAligned = !isVideo || pkt.pts == PTS_UNSET;
+      m_audioAligned = isVideo ? m_audioPid == kNoPid || pkt.pts == PTS_UNSET : true;
+      kodi::Log(ADDON_LOG_DEBUG, "Live stream starts at %s pts %.3f s",
+                isVideo ? "video" : "audio", static_cast<double>(pkt.pts) / PTS_TIME_BASE);
       m_streamsReady.notify_all();
+    }
+    else if (pkt.pts != PTS_UNSET && (!m_videoAligned || !m_audioAligned))
+    {
+      // Video and audio of the same moment are not next to each other in a broadcast,
+      // so the packets right after the key frame belong to other times: B frames shown
+      // before the key frame (they need the previous pictures and cannot be decoded)
+      // and audio from a little before or after. Drop what lies before the key frame,
+      // otherwise Kodi starts with video and audio apart and catches up while playing.
+      bool& aligned = isVideo ? m_videoAligned : m_audioAligned;
+      if (!aligned)
+      {
+        const int64_t end = pkt.pts + static_cast<int64_t>(isVideo ? 0 : pkt.duration);
+        if (end <= m_startPts && m_startPts - end < 10 * PTS_TIME_BASE)
+          return;
+        aligned = true;
+        kodi::Log(ADDON_LOG_DEBUG, "Live stream: first %s pts %.3f s (%+.3f s from start)",
+                  isVideo ? "video" : "audio", static_cast<double>(pkt.pts) / PTS_TIME_BASE,
+                  static_cast<double>(pkt.pts - m_startPts) / PTS_TIME_BASE);
+      }
     }
   }
 
