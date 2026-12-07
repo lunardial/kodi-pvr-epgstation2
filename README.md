@@ -29,9 +29,9 @@ It is not part of the EPGStation project itself, so please report any issues in 
 The add-on can receive live TV in two ways.
 
 - **Through EPGStation (default)**: Kodi plays EPGStation's M2TS live stream. This needs nothing but EPGStation, but switching channels is slow.
-- **Directly from Mirakurun (when "Mirakurun URL" is set)**: a small relay inside the add-on (listening on `127.0.0.1` only, not reachable from other devices) receives the stream from Mirakurun, starts it at a video sequence header and hands Kodi about one second of data at once. Playback starts quickly and does not stall afterwards.
+- **Directly from Mirakurun (when "Mirakurun URL" is set)**: the add-on reads the broadcast from Mirakurun, picks out the video and audio streams (captions and data broadcasting are left out) and hands them to Kodi from the first key frame on, with video and audio starting at the same time. Channels switch in about 2 seconds on terrestrial, BS and CS alike.
 
-With Mirakurun, the add-on has the first second of video ready in about 1–2 seconds. How soon the picture appears depends on the channel: some channels show up right away, while on others Kodi takes a few more seconds to get ready.
+Turning off "Split video and audio in the add-on" goes back to the previous method, where a small relay inside the add-on (listening on `127.0.0.1` only) passes the whole stream to Kodi. Use it to narrow down playback problems.
 
 ## Requirements
 
@@ -112,12 +112,15 @@ pvr.epgstation2/tests/run.sh xbmc/xbmc/addons/kodi-dev-kit/include
 |---|---|
 | `src/EpgStationClient.*` | EPGStation v2 REST API client (Kodi independent) |
 | `src/PvrClient.*` | Kodi PVR client implementation |
-| `src/LiveProxy.*` | Local HTTP relay for live TV from Mirakurun (127.0.0.1 only) |
+| `src/LiveDemux.*` | Live TV from Mirakurun demultiplexed by the add-on (TSDemux): first video and audio stream, from a key frame on |
+| `src/Mpeg2Field.h` | Detects MPEG-2 field pictures so that both fields of a frame go to Kodi in one packet |
+| `src/LiveProxy.*` | Local HTTP relay for live TV from Mirakurun (127.0.0.1 only), used when the add-on does not demultiplex |
 | `src/LiveStream.*`, `src/TsPcr.h` | Reads the Mirakurun stream, aligns it to a sequence header and pre-buffers by PCR time |
 | `src/RecordedStream.*` | Seekable stream for chasing playback of recordings in progress |
 | `src/Genre.h` | ARIB genre to Kodi genre mapping |
 | `pvr.epgstation2/` | Add-on metadata, settings and translations |
 | `lib/nlohmann/json.hpp` | [nlohmann/json](https://github.com/nlohmann/json) 3.11.3 (MIT) |
+| `lib/mpegts/` | TSDemux MPEG-TS demultiplexer by Jean-Luc Barrière, from [inputstream.adaptive](https://github.com/xbmc/inputstream.adaptive) (GPL-2.0-or-later, see `lib/mpegts/README.md`) |
 | `tests/` | Standalone tests |
 | `.github/icon/icon.svg` | Source of the add-on icon |
 | `repository.lunardial/` | Kodi repository add-on (update source served from GitHub Pages) |

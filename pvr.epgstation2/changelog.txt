@@ -1,3 +1,12 @@
+v1.1.0
+- Live TV via Mirakurun: the add-on now demultiplexes the stream itself (with the
+  TSDemux library) and hands Kodi only the video and audio, starting together at a key
+  frame. Channels switch in about 2 seconds instead of 5 to 7 on terrestrial and BS
+- MPEG-2 field pictures are passed on as whole frames, and the audio decoder follows
+  dual mono / 5.1 / stereo changes on its own
+- New setting "Split video and audio in the add-on" (on by default) to go back to the
+  previous method
+
 v1.0.0
 - First stable release
 - New add-on icon
