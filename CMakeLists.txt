@@ -22,6 +22,7 @@ set(EPGSTATION2_HEADERS src/Addon.h
                         src/Genre.h
                         src/LiveDemux.h
                         src/LiveProxy.h
+                        src/Mpeg2Field.h
                         src/LiveStream.h
                         src/PositionStore.h
                         src/PvrClient.h

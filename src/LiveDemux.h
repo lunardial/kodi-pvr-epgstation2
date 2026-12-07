@@ -57,6 +57,8 @@ private:
   void SetupStreams();
   void HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREAM_PKT& pkt);
   void UpdateProperties(TSDemux::ElementaryStream* es);
+  void Emit(uint16_t pid, const unsigned char* data, size_t size, int64_t pts, int64_t dts,
+            uint64_t duration);
   void Push(DEMUX_PACKET* packet);
   void PushStreamChange();
 
@@ -85,6 +87,16 @@ private:
   int64_t m_startPts = PTS_UNSET;
   bool m_videoAligned = false;
   bool m_audioAligned = false;
+
+  // MPEG-2 field pictures: the first field of a frame waits here for the second one,
+  // so that Kodi gets both in one packet (as FFmpeg's demuxer would hand them over).
+  bool m_videoIsMpeg2 = false;
+  bool m_fieldPending = false;
+  int m_fieldStructure = 0;
+  std::vector<unsigned char> m_fieldData;
+  int64_t m_fieldPts = 0;
+  int64_t m_fieldDts = 0;
+  uint64_t m_fieldDuration = 0;
 
   // Packets waiting for DemuxRead().
   std::mutex m_queueMutex;

@@ -7,6 +7,7 @@
 
 #include "LiveDemux.h"
 
+#include "Mpeg2Field.h"
 #include "mpegts/debug.h"
 
 #include <chrono>
@@ -116,7 +117,10 @@ bool LiveDemux::Open(const std::string& url)
     m_startPts = PTS_UNSET;
     m_videoAligned = false;
     m_audioAligned = false;
+    m_videoIsMpeg2 = false;
   }
+  m_fieldPending = false;
+  m_fieldData.clear();
   m_context = std::make_unique<TSDemux::AVContext>(this, 0, 0);
   m_stop = false;
   m_thread = std::thread([this] { Process(); });
@@ -300,6 +304,8 @@ void LiveDemux::SetupStreams()
 
       m_properties.clear();
       m_videoPid = videoPid;
+      m_videoIsMpeg2 = video && (video->stream_type == TSDemux::STREAM_TYPE_VIDEO_MPEG2 ||
+                                 video->stream_type == TSDemux::STREAM_TYPE_VIDEO_MPEG1);
       m_audioPid = audioPid;
       m_videoInfo = false;
       m_audioInfo = false;
@@ -403,8 +409,10 @@ void LiveDemux::HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREA
       bool& aligned = isVideo ? m_videoAligned : m_audioAligned;
       if (!aligned)
       {
-        const int64_t end = pkt.pts + static_cast<int64_t>(isVideo ? 0 : pkt.duration);
-        if (end <= m_startPts && m_startPts - end < 10 * PTS_TIME_BASE)
+        // Video: the second field of the key frame has its time, keep it.
+        const bool before = isVideo ? pkt.pts < m_startPts
+                                    : pkt.pts + static_cast<int64_t>(pkt.duration) <= m_startPts;
+        if (before && m_startPts - pkt.pts < 10 * PTS_TIME_BASE)
           return;
         aligned = true;
         kodi::Log(ADDON_LOG_DEBUG, "Live stream: first %s pts %.3f s (%+.3f s from start)",
@@ -414,16 +422,57 @@ void LiveDemux::HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREA
     }
   }
 
-  DEMUX_PACKET* packet = m_client.AllocateDemuxPacket(static_cast<int>(pkt.size));
+  if (es->pid == m_videoPid && m_videoIsMpeg2)
+  {
+    // Join the two fields of a field-coded frame (same time, opposite parity).
+    const auto structure = mpeg2::GetPictureStructure(pkt.data, pkt.size);
+    if (m_fieldPending && mpeg2::IsField(structure) &&
+        static_cast<int>(structure) != m_fieldStructure && pkt.pts == m_fieldPts)
+    {
+      m_fieldData.insert(m_fieldData.end(), pkt.data, pkt.data + pkt.size);
+      m_fieldPending = false;
+      Emit(pkt.pid, m_fieldData.data(), m_fieldData.size(), m_fieldPts, m_fieldDts,
+           m_fieldDuration);
+      return;
+    }
+    if (m_fieldPending)
+    {
+      m_fieldPending = false;
+      Emit(pkt.pid, m_fieldData.data(), m_fieldData.size(), m_fieldPts, m_fieldDts,
+           m_fieldDuration);
+    }
+    if (mpeg2::IsField(structure))
+    {
+      m_fieldPending = true;
+      m_fieldStructure = static_cast<int>(structure);
+      m_fieldData.assign(pkt.data, pkt.data + pkt.size);
+      m_fieldPts = pkt.pts;
+      m_fieldDts = pkt.dts;
+      m_fieldDuration = pkt.duration;
+      return;
+    }
+  }
+
+  Emit(pkt.pid, pkt.data, pkt.size, pkt.pts, pkt.dts, pkt.duration);
+}
+
+void LiveDemux::Emit(uint16_t pid,
+                     const unsigned char* data,
+                     size_t size,
+                     int64_t pts,
+                     int64_t dts,
+                     uint64_t duration)
+{
+  DEMUX_PACKET* packet = m_client.AllocateDemuxPacket(static_cast<int>(size));
   if (!packet)
     return;
-  if (pkt.size > 0 && pkt.data)
-    std::memcpy(packet->pData, pkt.data, pkt.size);
-  packet->iStreamId = static_cast<int>(pkt.pid);
-  packet->iSize = static_cast<int>(pkt.size);
-  packet->duration = static_cast<double>(pkt.duration) * STREAM_TIME_BASE / PTS_TIME_BASE;
-  packet->dts = ToStreamTime(pkt.dts);
-  packet->pts = ToStreamTime(pkt.pts);
+  if (size > 0 && data)
+    std::memcpy(packet->pData, data, size);
+  packet->iStreamId = static_cast<int>(pid);
+  packet->iSize = static_cast<int>(size);
+  packet->duration = static_cast<double>(duration) * STREAM_TIME_BASE / PTS_TIME_BASE;
+  packet->dts = ToStreamTime(dts);
+  packet->pts = ToStreamTime(pts);
   Push(packet);
 }
 
