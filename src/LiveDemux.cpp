@@ -118,19 +118,6 @@ bool LiveDemux::Open(const std::string& url)
     m_audioAligned = false;
   }
   m_context = std::make_unique<TSDemux::AVContext>(this, 0, 0);
-  {
-    static int dumpCount = 0;
-    const std::string base = "special://temp/epgstation2-live-" + std::to_string(++dumpCount);
-    m_dumpTs = std::make_unique<kodi::vfs::CFile>();
-    m_dumpEs = std::make_unique<kodi::vfs::CFile>();
-    if (!m_dumpTs->OpenFileForWrite(base + ".ts", true) || !m_dumpEs->OpenFileForWrite(base + ".es", true))
-    {
-      m_dumpTs.reset();
-      m_dumpEs.reset();
-    }
-    m_dumpBytes = 0;
-    kodi::Log(ADDON_LOG_INFO, "Live stream dump: %s", base.c_str());
-  }
   m_stop = false;
   m_thread = std::thread([this] { Process(); });
 
@@ -168,8 +155,6 @@ void LiveDemux::Close()
   if (m_file)
     m_file->Close();
   m_file.reset();
-  m_dumpTs.reset();
-  m_dumpEs.reset();
   m_buffer.clear();
   m_buffer.shrink_to_fit();
 }
@@ -243,16 +228,6 @@ bool LiveDemux::ReadAV(uint64_t pos, unsigned char* buffer, size_t len)
       return false;
     }
     m_buffer.resize(old + static_cast<size_t>(read));
-    if (m_dumpTs)
-    {
-      m_dumpTs->Write(m_buffer.data() + old, static_cast<size_t>(read));
-      m_dumpBytes += static_cast<uint64_t>(read);
-      if (m_dumpBytes > 40ull * 1024 * 1024)
-      {
-        m_dumpTs.reset();
-        m_dumpEs.reset();
-      }
-    }
   }
 
   std::memcpy(buffer, m_buffer.data() + (pos - m_bufferPos), len);
@@ -449,15 +424,6 @@ void LiveDemux::HandlePacket(TSDemux::ElementaryStream* es, const TSDemux::STREA
   packet->duration = static_cast<double>(pkt.duration) * STREAM_TIME_BASE / PTS_TIME_BASE;
   packet->dts = ToStreamTime(pkt.dts);
   packet->pts = ToStreamTime(pkt.pts);
-  if (m_dumpEs && es->pid == m_videoPid)
-  {
-    // record: pts(8) dts(8) size(4) data
-    const int64_t hdr[2] = {pkt.pts, pkt.dts};
-    const uint32_t size = static_cast<uint32_t>(pkt.size);
-    m_dumpEs->Write(hdr, sizeof(hdr));
-    m_dumpEs->Write(&size, sizeof(size));
-    m_dumpEs->Write(pkt.data, pkt.size);
-  }
   Push(packet);
 }
 
